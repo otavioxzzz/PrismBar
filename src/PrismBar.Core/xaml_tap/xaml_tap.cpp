@@ -17,6 +17,7 @@
 // try/catch; nothing may throw into explorer.exe.
 
 #include "liquid_glass_renderer.h"
+#include "taskbar_tree.h"
 #include "xaml_tap_protocol.h"
 
 #include <Windows.h>
@@ -533,24 +534,19 @@ private:
                 return static_cast<LRESULT>(make_reply());
             case kMsgRefreshCapsule: {
                 capsuleRefreshPending_.store(false, std::memory_order_release);
-                if (tap::IsLiquidGlassMode(mode_)) {
-                    tap::CapsuleLayout layout{};
-                    std::size_t buttons = 0;
-                    if (glass_.refresh_layout(controlWindow_.load(std::memory_order_acquire),
-                                              true,
-                                              layout,
-                                              buttons)) {
-                        log_.write(L"Liquid glass capsule refreshed: buttons=%zu width=%.1f radius=%.1f.",
-                                   buttons,
-                                   layout.width,
-                                   layout.radius);
-                    }
-                }
+                refresh_capsule();
                 return 0;
             }
             case WM_TIMER: {
                 if (wParam == tap::kLiquidGlassAnimationTimerId) {
-                    (void)glass_.tick_animation();
+                    const bool stillAnimating = glass_.tick_animation();
+                    if (!stillAnimating && tap::IsLiquidGlassMode(mode_)) {
+                        // Taskbar buttons can still be mid-layout when the
+                        // remove/add notification arrives; re-measure once the
+                        // capsule animation settles so the capsule hugs the
+                        // final icon row.
+                        refresh_capsule();
+                    }
                     return 0;
                 }
                 return DefWindowProcW(window, message, wParam, lParam);
@@ -647,6 +643,35 @@ private:
         set_accent_override(false);
     }
 
+    void refresh_capsule() noexcept {
+        if (!tap::IsLiquidGlassMode(mode_)) {
+            return;
+        }
+        tap::CapsuleLayout layout{};
+        std::size_t buttons = 0;
+        double minLeft = 0.0;
+        double maxRight = 0.0;
+        if (glass_.refresh_layout(controlWindow_.load(std::memory_order_acquire),
+                                  true,
+                                  layout,
+                                  buttons,
+                                  minLeft,
+                                  maxRight)) {
+            log_.write(L"Liquid glass capsule refreshed: buttons=%zu minLeft=%.1f maxRight=%.1f left=%.1f width=%.1f radius=%.1f.",
+                       buttons,
+                       minLeft,
+                       maxRight,
+                       layout.left,
+                       layout.width,
+                       layout.radius);
+        } else {
+            log_.write(L"Liquid glass capsule refresh pending: buttons=%zu minLeft=%.1f maxRight=%.1f.",
+                       buttons,
+                       minLeft,
+                       maxRight);
+        }
+    }
+
     void apply_all() noexcept {
         try {
             if (!tap::IsLiquidGlassMode(mode_)) {
@@ -658,16 +683,26 @@ private:
             if (tap::IsLiquidGlassMode(mode_)) {
                 tap::CapsuleLayout layout{};
                 std::size_t buttons = 0;
+                double minLeft = 0.0;
+                double maxRight = 0.0;
                 if (glass_.refresh_layout(controlWindow_.load(std::memory_order_acquire),
                                           true,
                                           layout,
-                                          buttons)) {
-                    log_.write(L"Liquid glass capsule applied: buttons=%zu width=%.1f radius=%.1f.",
+                                          buttons,
+                                          minLeft,
+                                          maxRight)) {
+                    log_.write(L"Liquid glass capsule applied: buttons=%zu minLeft=%.1f maxRight=%.1f left=%.1f width=%.1f radius=%.1f.",
                                buttons,
+                               minLeft,
+                               maxRight,
+                               layout.left,
                                layout.width,
                                layout.radius);
                 } else {
-                    log_.write(L"Liquid glass capsule geometry pending: no visible TaskListButton measured.");
+                    log_.write(L"Liquid glass capsule geometry pending: buttons=%zu minLeft=%.1f maxRight=%.1f (no main TaskbarFrame buttons measured).",
+                               buttons,
+                               minLeft,
+                               maxRight);
                 }
             }
         } catch (...) {
@@ -693,6 +728,9 @@ private:
         try {
             const wuxs::Shape shape = target.shape.get();
             if (!shape) {
+                return;
+            }
+            if (mode_ != tap::FillMode::Default && !tap::FindMainTaskbarFrame(shape)) {
                 return;
             }
             ApplyingGuard guard(applying_);
@@ -790,20 +828,12 @@ private:
                 return;
             }
 
-            // Only touch elements that belong to the taskbar background control.
-            bool belongsToTaskbar = false;
-            wux::DependencyObject current = shape;
-            for (int depth = 0; depth < 6 && current != nullptr; ++depth) {
-                current = wuxm::VisualTreeHelper::GetParent(current);
-                if (const auto frameworkElement = current.try_as<wux::FrameworkElement>()) {
-                    if (frameworkElement.Name() == L"BackgroundControl" ||
-                        winrt::get_class_name(frameworkElement) == L"Taskbar.TaskbarBackground") {
-                        belongsToTaskbar = true;
-                        break;
-                    }
-                }
-            }
-            if (!belongsToTaskbar) {
+            // Only touch elements that belong to the main taskbar TaskbarFrame.
+            // Thumbnail previews, flyouts, popups and menus also expose elements
+            // named BackgroundFill/BackgroundStroke and must be ignored completely.
+            if (!tap::FindMainTaskbarFrame(shape)) {
+                log_.write(L"Ignoring %s outside the main taskbar TaskbarFrame.",
+                           stroke ? L"BackgroundStroke" : L"BackgroundFill");
                 return;
             }
 

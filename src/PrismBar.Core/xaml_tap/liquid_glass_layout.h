@@ -7,9 +7,7 @@ namespace prism::core::xaml_tap {
 
 inline constexpr double kLiquidGlassAnimationDurationMs = 150.0;
 inline constexpr double kLiquidGlassCapsuleVerticalMargin = 4.0;
-inline constexpr double kLiquidGlassCapsuleHorizontalPadding = 10.0;
-inline constexpr double kLiquidGlassCapsuleSideInset = 6.0;
-inline constexpr double kLiquidGlassMinimumWidth = 72.0;
+inline constexpr double kLiquidGlassCapsuleHorizontalPadding = 12.0;
 
 /// Geometry of the floating Liquid Glass capsule applied to the taskbar
 /// BackgroundFill/BackgroundStroke shapes (all values in XAML device-independent
@@ -20,26 +18,27 @@ struct CapsuleLayout {
     double width{0.0};
     double height{0.0};
     double radius{0.0};
+    double bottom{0.0};
 };
 
 inline bool IsUsableDimension(double value) noexcept {
     return std::isfinite(value) && value > 0.0;
 }
 
-/// Computes the floating capsule around the measured TaskListButton span.
+/// Computes the floating capsule around the measured taskbar icon span.
 ///
-/// The capsule floats vertically with a small margin, uses fully rounded ends
-/// (RadiusX = RadiusY = Height / 2) and is clamped inside the parent bounds.
-/// Invalid or empty measurements return a zero-width layout so callers can keep
-/// the original taskbar geometry as a safe fallback.
+/// The capsule floats vertically with a small top/bottom margin, uses fully
+/// rounded ends (RadiusX = RadiusY = Height / 2), hugs the measured icons with
+/// 12 px horizontal padding on each side (Width = span + 24, Margin.Left =
+/// minLeft - 12) and is clamped inside the parent bounds. Invalid or empty
+/// measurements return a zero-width layout so callers can keep the previous
+/// geometry as a safe fallback.
 inline CapsuleLayout ComputeCapsuleLayout(double parentWidth,
                                           double parentHeight,
                                           double contentLeft,
                                           double contentRight,
                                           double horizontalPadding = kLiquidGlassCapsuleHorizontalPadding,
-                                          double verticalMargin = kLiquidGlassCapsuleVerticalMargin,
-                                          double sideInset = kLiquidGlassCapsuleSideInset,
-                                          double minimumWidth = kLiquidGlassMinimumWidth) noexcept {
+                                          double verticalMargin = kLiquidGlassCapsuleVerticalMargin) noexcept {
     CapsuleLayout layout{};
     if (!IsUsableDimension(parentWidth) || !IsUsableDimension(parentHeight) ||
         !std::isfinite(contentLeft) || !std::isfinite(contentRight) || contentRight <= contentLeft) {
@@ -54,6 +53,7 @@ inline CapsuleLayout ComputeCapsuleLayout(double parentWidth,
         margin = 0.0;
     }
     layout.top = margin;
+    layout.bottom = margin;
     layout.height = parentHeight - (margin * 2.0);
     if (layout.height <= 0.0) {
         return CapsuleLayout{};
@@ -62,25 +62,17 @@ inline CapsuleLayout ComputeCapsuleLayout(double parentWidth,
 
     const double padding =
         (std::isfinite(horizontalPadding) && horizontalPadding >= 0.0) ? horizontalPadding : 0.0;
-    const double inset = (std::isfinite(sideInset) && sideInset >= 0.0) ? sideInset : 0.0;
-    const double minWidth = (std::isfinite(minimumWidth) && minimumWidth > 0.0) ? minimumWidth : 0.0;
-
-    const double maxAvailable = std::max(parentWidth - (inset * 2.0), 0.0);
-    if (maxAvailable <= 0.0) {
-        return CapsuleLayout{};
-    }
 
     const double contentWidth = contentRight - contentLeft;
     double width = contentWidth + (padding * 2.0);
-    width = std::max(width, std::min(minWidth, maxAvailable));
-    width = std::min(width, maxAvailable);
+    width = std::min(width, parentWidth);
     if (width <= 0.0) {
         return CapsuleLayout{};
     }
 
     const double centeredLeft = contentLeft - padding;
-    const double maximumLeft = std::max(parentWidth - inset - width, inset);
-    layout.left = std::clamp(centeredLeft, inset, maximumLeft);
+    const double maximumLeft = std::max(parentWidth - width, 0.0);
+    layout.left = std::clamp(centeredLeft, 0.0, maximumLeft);
     layout.width = width;
     return layout;
 }
@@ -109,6 +101,7 @@ inline CapsuleLayout InterpolateCapsuleLayout(const CapsuleLayout& from,
     result.width = from.width + ((to.width - from.width) * t);
     result.height = from.height + ((to.height - from.height) * t);
     result.radius = result.height / 2.0;
+    result.bottom = from.bottom + ((to.bottom - from.bottom) * t);
     return result;
 }
 

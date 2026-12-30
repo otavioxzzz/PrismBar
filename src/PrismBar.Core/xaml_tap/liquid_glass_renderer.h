@@ -27,8 +27,10 @@ inline constexpr UINT kLiquidGlassAnimationTimerMs = 15u;
 ///  - Specular rim: diagonal LinearGradientBrush applied to the shape Stroke
 ///    with bright top-left/bottom-right corners and a soft middle.
 ///  - Floating capsule: RadiusX = RadiusY = Height / 2, small vertical margin
-///    and width measured from the visible TaskListButton elements, animated
-///    over 150 ms with an ease-out curve when apps open or close.
+///    and width measured from the visible taskbar buttons inside the main
+///    TaskbarFrame (TaskListButton plus Start/Search/TaskView, left of the
+///    SystemTrayIcon/ClockButton area), animated over 150 ms with an ease-out
+///    curve when apps open or close.
 ///
 /// Every WinRT/XAML access is wrapped in try/catch. Before the first change to
 /// a shape, its original local Fill/Stroke/StrokeThickness/Width/Height/Margin/
@@ -49,13 +51,17 @@ public:
                      FillMode mode,
                      double sliderOpacity) noexcept;
 
-    /// Measures visible TaskListButton elements and updates or animates the
-    /// floating capsule geometry. Returns false when no buttons could be
-    /// measured (the caller keeps the previous/original geometry).
+    /// Measures visible taskbar buttons inside the main TaskbarFrame and
+    /// updates or animates the floating capsule geometry. Returns false when
+    /// no buttons could be measured (the caller keeps the previous/original
+    /// geometry). minLeft/maxRight report the measured span relative to the
+    /// TaskbarFrame for diagnostics.
     bool refresh_layout(HWND controlWindow,
                         bool animate,
                         CapsuleLayout& targetLayout,
-                        std::size_t& visibleButtons) noexcept;
+                        std::size_t& visibleButtons,
+                        double& minLeft,
+                        double& maxRight) noexcept;
 
     /// Advances the capsule animation. Returns true while it is still running.
     bool tick_animation() noexcept;
@@ -96,7 +102,7 @@ private:
     void restore_shape(GlassShape& entry) noexcept;
     void apply_entry_layout(GlassShape& entry, const CapsuleLayout& layout) noexcept;
     void apply_layout_to_all(const CapsuleLayout& layout) noexcept;
-    [[nodiscard]] bool measure_buttons(winrt::Windows::UI::Xaml::Shapes::Shape const& reference,
+    [[nodiscard]] bool measure_buttons(winrt::Windows::UI::Xaml::FrameworkElement const& taskbarFrame,
                                        double& contentLeft,
                                        double& contentRight,
                                        std::size_t& count) const noexcept;

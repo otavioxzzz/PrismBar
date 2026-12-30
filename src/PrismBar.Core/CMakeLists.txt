@@ -8,6 +8,8 @@ find_package(cppwinrt CONFIG REQUIRED)
 add_library(PrismBar.XamlTap SHARED
     xaml_tap/xaml_tap.cpp
     xaml_tap/xaml_tap_protocol.h
+    xaml_tap/taskbar_tree_rules.h
+    xaml_tap/taskbar_tree.h
     xaml_tap/liquid_glass_layout.h
     xaml_tap/liquid_glass_renderer.h
     xaml_tap/liquid_glass_renderer.cpp

@@ -1,5 +1,7 @@
 #include "liquid_glass_renderer.h"
 
+#include "taskbar_tree.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -136,7 +138,12 @@ void LiquidGlassRenderer::apply_shape(wuxs::Shape const& shape,
 bool LiquidGlassRenderer::refresh_layout(HWND controlWindow,
                                          bool animate,
                                          CapsuleLayout& targetLayout,
-                                         std::size_t& visibleButtons) noexcept {
+                                         std::size_t& visibleButtons,
+                                         double& minLeft,
+                                         double& maxRight) noexcept {
+    visibleButtons = 0;
+    minLeft = 0.0;
+    maxRight = 0.0;
     try {
         if (shapes_.empty()) {
             return false;
@@ -163,21 +170,17 @@ bool LiquidGlassRenderer::refresh_layout(HWND controlWindow,
             return false;
         }
 
-        const wux::DependencyObject parentObject = wuxm::VisualTreeHelper::GetParent(reference);
-        if (parentObject == nullptr) {
+        const wux::FrameworkElement taskbarFrame = FindMainTaskbarFrame(reference);
+        if (!taskbarFrame) {
             return false;
         }
-        const auto parentElement = parentObject.try_as<wux::FrameworkElement>();
-        if (!parentElement) {
-            return false;
-        }
-        const double parentWidth = parentElement.ActualWidth();
-        const double parentHeight = parentElement.ActualHeight();
+        const double parentWidth = taskbarFrame.ActualWidth();
+        const double parentHeight = taskbarFrame.ActualHeight();
 
         double contentLeft = 0.0;
         double contentRight = 0.0;
         std::size_t buttons = 0;
-        if (!measure_buttons(reference, contentLeft, contentRight, buttons)) {
+        if (!measure_buttons(taskbarFrame, contentLeft, contentRight, buttons)) {
             return false;
         }
 
@@ -189,6 +192,8 @@ bool LiquidGlassRenderer::refresh_layout(HWND controlWindow,
 
         targetLayout = layout;
         visibleButtons = buttons;
+        minLeft = contentLeft;
+        maxRight = contentRight;
 
         if (!hasLayout_) {
             currentLayout_ = layout;
@@ -384,7 +389,7 @@ void LiquidGlassRenderer::apply_entry_layout(GlassShape& entry, const CapsuleLay
         shape.Margin(wux::Thickness{static_cast<float>(layout.left),
                                     static_cast<float>(layout.top),
                                     0.0f,
-                                    0.0f});
+                                    static_cast<float>(layout.bottom)});
         if (entry.rectangle) {
             if (const auto rectangle = shape.try_as<wuxs::Rectangle>()) {
                 rectangle.RadiusX(layout.radius);
@@ -401,46 +406,54 @@ void LiquidGlassRenderer::apply_layout_to_all(const CapsuleLayout& layout) noexc
     }
 }
 
-bool LiquidGlassRenderer::measure_buttons(wuxs::Shape const& reference,
+bool LiquidGlassRenderer::measure_buttons(wux::FrameworkElement const& taskbarFrame,
                                           double& contentLeft,
                                           double& contentRight,
                                           std::size_t& count) const noexcept {
     try {
-        const wux::DependencyObject parentObject = wuxm::VisualTreeHelper::GetParent(reference);
-        if (parentObject == nullptr) {
+        if (!taskbarFrame) {
             return false;
-        }
-        const auto parentElement = parentObject.try_as<wux::FrameworkElement>();
-        if (!parentElement) {
-            return false;
-        }
-
-        // Walk up to the root of the taskbar visual tree and scan it for the
-        // visible TaskListButton elements that make up the app button group.
-        wux::DependencyObject root = parentObject;
-        for (int depth = 0; depth < 64; ++depth) {
-            const wux::DependencyObject ancestor = wuxm::VisualTreeHelper::GetParent(root);
-            if (ancestor == nullptr) {
-                break;
-            }
-            root = ancestor;
         }
 
         struct PendingNode {
             wux::DependencyObject node{nullptr};
             int depth{0};
         };
+        struct ButtonCandidate {
+            double left{0.0};
+            double right{0.0};
+        };
+
+        const double frameWidth = taskbarFrame.ActualWidth();
+        if (!IsUsableDimension(frameWidth)) {
+            return false;
+        }
 
         std::vector<PendingNode> stack;
-        stack.push_back(PendingNode{root, 0});
+        stack.push_back(PendingNode{taskbarFrame, 0});
 
-        double minimum = 0.0;
-        double maximum = 0.0;
-        bool found = false;
-        std::size_t matches = 0;
+        std::vector<ButtonCandidate> candidates;
+        double trayLeft = 0.0;
+        bool trayFound = false;
         std::size_t visited = 0;
         constexpr std::size_t kMaxVisitedNodes = 4096;
         constexpr int kMaxDepth = 64;
+
+        auto measure_bounds = [&](wux::FrameworkElement const& element, wf::Rect& bounds) noexcept -> bool {
+            try {
+                const double width = element.ActualWidth();
+                const double height = element.ActualHeight();
+                if (!(width > 0.0) || !(height > 0.0)) {
+                    return false;
+                }
+                const wuxm::GeneralTransform transform = element.TransformToVisual(taskbarFrame);
+                bounds = transform.TransformBounds(wf::Rect{
+                    0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height)});
+                return std::isfinite(bounds.X) && std::isfinite(bounds.Width) && bounds.Width > 0.0f;
+            } catch (...) {
+                return false;
+            }
+        };
 
         while (!stack.empty() && visited < kMaxVisitedNodes) {
             const PendingNode current = stack.back();
@@ -450,46 +463,74 @@ bool LiquidGlassRenderer::measure_buttons(wuxs::Shape const& reference,
                 continue;
             }
             try {
-                if (const auto element = current.node.try_as<wux::FrameworkElement>()) {
+                const auto element = current.node.try_as<wux::FrameworkElement>();
+                bool matchedButton = false;
+                if (element) {
+                    if (element.Visibility() != wux::Visibility::Visible) {
+                        continue;
+                    }
                     const winrt::hstring className = winrt::get_class_name(element);
                     const std::wstring_view name(className.c_str(), className.size());
-                    if (name.find(L"TaskListButton") != std::wstring_view::npos &&
-                        element.Visibility() == wux::Visibility::Visible) {
-                        const double width = element.ActualWidth();
-                        const double height = element.ActualHeight();
-                        if (width > 0.0 && height > 0.0) {
-                            const wuxm::GeneralTransform transform = element.TransformToVisual(parentElement);
-                            const wf::Rect bounds = transform.TransformBounds(wf::Rect{
-                                0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height)});
-                            if (std::isfinite(bounds.X) && std::isfinite(bounds.Width) && bounds.Width > 0.0) {
-                                const double left = bounds.X;
-                                const double right = bounds.X + bounds.Width;
-                                if (!found) {
-                                    minimum = left;
-                                    maximum = right;
-                                    found = true;
-                                } else {
-                                    minimum = std::min(minimum, left);
-                                    maximum = std::max(maximum, right);
-                                }
-                                ++matches;
+                    const winrt::hstring elementName = element.Name();
+                    const std::wstring_view nameValue(elementName.c_str(), elementName.size());
+                    const bool trayMarker =
+                        IsTaskbarTrayMarkerClass(name) || IsTaskbarTrayMarkerClass(nameValue);
+                    if (trayMarker) {
+                        wf::Rect trayBounds{};
+                        if (measure_bounds(element, trayBounds)) {
+                            const double left = static_cast<double>(trayBounds.X);
+                            if (!trayFound || left < trayLeft) {
+                                trayLeft = left;
+                                trayFound = true;
+                            }
+                        }
+                    }
+                    if (!trayMarker && IsTaskbarButtonClass(name)) {
+                        wf::Rect bounds{};
+                        if (measure_bounds(element, bounds)) {
+                            const double left = static_cast<double>(bounds.X);
+                            const double right = left + static_cast<double>(bounds.Width);
+                            if (IsWithinTaskbarFrame(left, right, frameWidth)) {
+                                candidates.push_back(ButtonCandidate{left, right});
+                                matchedButton = true;
                             }
                         }
                     }
                 }
-                if (current.depth < kMaxDepth) {
-                    const std::uint32_t childCount = wuxm::VisualTreeHelper::GetChildrenCount(current.node);
-                    for (std::uint32_t index = 0; index < childCount; ++index) {
-                        const wux::DependencyObject child =
-                            wuxm::VisualTreeHelper::GetChild(current.node, index);
-                        if (child != nullptr) {
-                            stack.push_back(PendingNode{child, current.depth + 1});
-                        }
+                if (matchedButton || current.depth >= kMaxDepth) {
+                    continue;
+                }
+                const std::uint32_t childCount = wuxm::VisualTreeHelper::GetChildrenCount(current.node);
+                for (std::uint32_t index = 0; index < childCount; ++index) {
+                    const wux::DependencyObject child =
+                        wuxm::VisualTreeHelper::GetChild(current.node, index);
+                    if (child != nullptr) {
+                        stack.push_back(PendingNode{child, current.depth + 1});
                     }
                 }
             } catch (...) {
                 // Skip nodes that cannot be inspected and keep scanning siblings.
             }
+        }
+
+        double minimum = 0.0;
+        double maximum = 0.0;
+        bool found = false;
+        std::size_t matches = 0;
+        constexpr double kTrayBoundaryTolerance = 0.5;
+        for (const ButtonCandidate& candidate : candidates) {
+            if (trayFound && candidate.right > (trayLeft + kTrayBoundaryTolerance)) {
+                continue;
+            }
+            if (!found) {
+                minimum = candidate.left;
+                maximum = candidate.right;
+                found = true;
+            } else {
+                minimum = std::min(minimum, candidate.left);
+                maximum = std::max(maximum, candidate.right);
+            }
+            ++matches;
         }
 
         if (!found) {

@@ -1,0 +1,94 @@
+#pragma once
+
+#include <cmath>
+#include <cstddef>
+#include <string_view>
+
+namespace prism::core::xaml_tap {
+
+/// ASCII case-insensitive substring search used to classify XAML runtime class
+/// names without allocating.
+inline bool ContainsIgnoreCase(std::wstring_view haystack, std::wstring_view needle) noexcept {
+    if (needle.empty()) {
+        return true;
+    }
+    if (haystack.size() < needle.size()) {
+        return false;
+    }
+    const auto lower = [](wchar_t value) noexcept -> wchar_t {
+        if (value >= L'A' && value <= L'Z') {
+            return static_cast<wchar_t>(value - L'A' + L'a');
+        }
+        return value;
+    };
+    for (std::size_t index = 0; index + needle.size() <= haystack.size(); ++index) {
+        std::size_t offset = 0;
+        while (offset < needle.size() &&
+               lower(haystack[index + offset]) == lower(needle[offset])) {
+            ++offset;
+        }
+        if (offset == needle.size()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+inline bool EndsWithIgnoreCase(std::wstring_view value, std::wstring_view suffix) noexcept {
+    if (value.size() < suffix.size()) {
+        return false;
+    }
+    return ContainsIgnoreCase(value.substr(value.size() - suffix.size()), suffix);
+}
+
+/// Thumbnail previews, flyouts, popups and menus can host their own
+/// BackgroundFill/BackgroundStroke elements; they must never be treated as the
+/// main taskbar.
+inline bool IsExcludedTaskbarHostClass(std::wstring_view className) noexcept {
+    return ContainsIgnoreCase(className, L"Thumbnail") ||
+           ContainsIgnoreCase(className, L"Flyout") ||
+           ContainsIgnoreCase(className, L"Popup") ||
+           ContainsIgnoreCase(className, L"Menu");
+}
+
+inline bool IsMainTaskbarFrameClass(std::wstring_view className) noexcept {
+    return ContainsIgnoreCase(className, L"TaskbarFrame") &&
+           !IsExcludedTaskbarHostClass(className);
+}
+
+/// System tray / clock elements mark the right-hand boundary of the central
+/// taskbar buttons that the Liquid Glass capsule must wrap.
+inline bool IsTaskbarTrayMarkerClass(std::wstring_view className) noexcept {
+    return ContainsIgnoreCase(className, L"SystemTray") ||
+           ContainsIgnoreCase(className, L"ClockButton");
+}
+
+/// Buttons that belong to the taskbar itself (app buttons and the central
+/// system buttons such as Start, Search and Task View).
+inline bool IsTaskbarCenterButtonClass(std::wstring_view className) noexcept {
+    return ContainsIgnoreCase(className, L"TaskListButton") ||
+           ContainsIgnoreCase(className, L"ExperienceToggleButton") ||
+           ContainsIgnoreCase(className, L"StartButton") ||
+           ContainsIgnoreCase(className, L"SearchButton") ||
+           ContainsIgnoreCase(className, L"TaskViewButton");
+}
+
+/// Broad fallback for taskbar buttons whose runtime class was renamed by a
+/// Windows update. Matches runtime classes whose name ends with "Button".
+inline bool IsTaskbarButtonClass(std::wstring_view className) noexcept {
+    return EndsWithIgnoreCase(className, L"Button");
+}
+
+/// A closing/recycled button can remain briefly in the tree with an off-screen
+/// transform (for example x = -10044 on Windows 11 24H2). Only buttons inside
+/// the TaskbarFrame horizontal bounds belong to the visible icon row.
+inline bool IsWithinTaskbarFrame(double left,
+                                 double right,
+                                 double frameWidth,
+                                 double tolerance = 0.5) noexcept {
+    return std::isfinite(left) && std::isfinite(right) && std::isfinite(frameWidth) &&
+           frameWidth > 0.0 && right > left &&
+           left >= -tolerance && right <= (frameWidth + tolerance);
+}
+
+} // namespace prism::core::xaml_tap

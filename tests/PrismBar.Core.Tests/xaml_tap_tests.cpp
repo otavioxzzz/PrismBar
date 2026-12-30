@@ -5,6 +5,7 @@
 #include <limits>
 
 #include "liquid_glass_layout.h"
+#include "taskbar_tree_rules.h"
 #include "xaml_tap_protocol.h"
 
 namespace {
@@ -225,39 +226,47 @@ TEST_CASE("Liquid Glass specular rim peaks at opposite corners and is soft in th
     REQUIRE(LiquidGlassSpecularAlpha(FillMode::Default, 0.5) == 0);
 }
 
-TEST_CASE("Capsule layout wraps measured buttons with floating margin and half-height radius") {
+TEST_CASE("Capsule layout hugs measured icons with 12px padding, floating margin and half-height radius") {
     const CapsuleLayout layout = ComputeCapsuleLayout(1920.0, 48.0, 800.0, 1120.0);
-    REQUIRE(std::abs(layout.width - 340.0) <= 1e-9);
+    REQUIRE(std::abs(layout.width - 344.0) <= 1e-9);
     REQUIRE(std::abs(layout.height - 40.0) <= 1e-9);
     REQUIRE(std::abs(layout.radius - 20.0) <= 1e-9);
     REQUIRE(std::abs(layout.top - 4.0) <= 1e-9);
-    REQUIRE(std::abs(layout.left - 790.0) <= 1e-9);
+    REQUIRE(std::abs(layout.bottom - 4.0) <= 1e-9);
+    REQUIRE(std::abs(layout.left - 788.0) <= 1e-9);
     REQUIRE(layout.radius == layout.height / 2.0);
+    REQUIRE(std::abs(layout.width - ((1120.0 - 800.0) + 24.0)) <= 1e-9);
+    REQUIRE(std::abs(layout.left - (800.0 - 12.0)) <= 1e-9);
 
     const CapsuleLayout offCenter = ComputeCapsuleLayout(1920.0, 48.0, 100.0, 260.0);
-    REQUIRE(std::abs(offCenter.left - 90.0) <= 1e-9);
-    REQUIRE(std::abs(offCenter.width - 180.0) <= 1e-9);
+    REQUIRE(std::abs(offCenter.left - 88.0) <= 1e-9);
+    REQUIRE(std::abs(offCenter.width - 184.0) <= 1e-9);
 }
 
-TEST_CASE("Capsule layout enforces minimum width, clamps inside the parent and rejects invalid input") {
+TEST_CASE("Capsule layout clamps inside the parent and rejects invalid input") {
     const CapsuleLayout narrow = ComputeCapsuleLayout(1920.0, 48.0, 500.0, 520.0);
-    REQUIRE(std::abs(narrow.width - kLiquidGlassMinimumWidth) <= 1e-9);
-    REQUIRE(std::abs(narrow.left - 490.0) <= 1e-9);
+    REQUIRE(std::abs(narrow.width - 44.0) <= 1e-9);
+    REQUIRE(std::abs(narrow.left - 488.0) <= 1e-9);
 
     const CapsuleLayout nearEdge = ComputeCapsuleLayout(1920.0, 48.0, 10.0, 60.0);
-    REQUIRE(std::abs(nearEdge.left - kLiquidGlassCapsuleSideInset) <= 1e-9);
-    REQUIRE(std::abs(nearEdge.width - kLiquidGlassMinimumWidth) <= 1e-9);
+    REQUIRE(nearEdge.left == 0.0);
+    REQUIRE(std::abs(nearEdge.width - 74.0) <= 1e-9);
 
     const CapsuleLayout clamped = ComputeCapsuleLayout(300.0, 48.0, 20.0, 280.0);
-    REQUIRE(clamped.left >= kLiquidGlassCapsuleSideInset);
-    REQUIRE(clamped.left + clamped.width <= 300.0 - kLiquidGlassCapsuleSideInset + 1e-9);
+    REQUIRE(clamped.left >= 0.0);
+    REQUIRE(clamped.left + clamped.width <= 300.0 + 1e-9);
+
+    const CapsuleLayout widerThanParent = ComputeCapsuleLayout(300.0, 48.0, 10.0, 290.0);
+    REQUIRE(widerThanParent.left == 0.0);
+    REQUIRE(std::abs(widerThanParent.width - 300.0) <= 1e-9);
 
     const CapsuleLayout tinyParent = ComputeCapsuleLayout(60.0, 48.0, 20.0, 40.0);
-    REQUIRE(tinyParent.width <= 60.0 - (2.0 * kLiquidGlassCapsuleSideInset) + 1e-9);
+    REQUIRE(tinyParent.width <= 60.0 + 1e-9);
     REQUIRE(tinyParent.radius == tinyParent.height / 2.0);
 
     const CapsuleLayout zeroMarginHeight = ComputeCapsuleLayout(300.0, 6.0, 100.0, 200.0);
     REQUIRE(zeroMarginHeight.top == 0.0);
+    REQUIRE(zeroMarginHeight.bottom == 0.0);
     REQUIRE(std::abs(zeroMarginHeight.height - 6.0) <= 1e-9);
     REQUIRE(std::abs(zeroMarginHeight.radius - 3.0) <= 1e-9);
 
@@ -277,13 +286,53 @@ TEST_CASE("Liquid Glass capsule animation eases out over 150 ms") {
     REQUIRE(EaseOutCubic(0.25) < EaseOutCubic(0.5));
     REQUIRE(EaseOutCubic(0.5) < EaseOutCubic(0.75));
 
-    const CapsuleLayout from{100.0, 4.0, 200.0, 40.0, 20.0};
-    const CapsuleLayout to{80.0, 4.0, 260.0, 40.0, 20.0};
+    const CapsuleLayout from{100.0, 4.0, 200.0, 40.0, 20.0, 4.0};
+    const CapsuleLayout to{80.0, 4.0, 260.0, 40.0, 20.0, 4.0};
     const CapsuleLayout midst = InterpolateCapsuleLayout(from, to, 0.5);
     REQUIRE(std::abs(midst.left - 82.5) <= 1e-9);
     REQUIRE(std::abs(midst.width - 252.5) <= 1e-9);
     REQUIRE(std::abs(midst.radius - 20.0) <= 1e-9);
+    REQUIRE(std::abs(midst.bottom - 4.0) <= 1e-9);
     REQUIRE(InterpolateCapsuleLayout(from, to, 1.0).width == to.width);
+}
+
+TEST_CASE("Taskbar class rules accept only the main TaskbarFrame") {
+    REQUIRE(IsMainTaskbarFrameClass(L"Taskbar.TaskbarFrame"));
+    REQUIRE(IsMainTaskbarFrameClass(L"TaskbarFrame"));
+    REQUIRE_FALSE(IsMainTaskbarFrameClass(L"Taskbar.TaskbarBackground"));
+    REQUIRE_FALSE(IsMainTaskbarFrameClass(L"Taskbar.TaskbarFrameThumbnail"));
+    REQUIRE_FALSE(IsMainTaskbarFrameClass(L"Taskbar.TaskbarFrameFlyout"));
+    REQUIRE_FALSE(IsMainTaskbarFrameClass(L"Taskbar.TaskbarFramePopup"));
+    REQUIRE_FALSE(IsMainTaskbarFrameClass(L"Taskbar.TaskbarFrameMenu"));
+    REQUIRE_FALSE(IsMainTaskbarFrameClass(L"Taskbar.TaskListThumbnailView"));
+    REQUIRE_FALSE(IsMainTaskbarFrameClass(L"Windows.UI.Xaml.Controls.Popup"));
+    REQUIRE_FALSE(IsMainTaskbarFrameClass(L""));
+}
+
+TEST_CASE("Taskbar class rules classify center buttons and system tray markers") {
+    REQUIRE(IsTaskbarCenterButtonClass(L"Taskbar.TaskListButton"));
+    REQUIRE(IsTaskbarCenterButtonClass(L"Taskbar.ExperienceToggleButton"));
+    REQUIRE(IsTaskbarCenterButtonClass(L"Taskbar.StartButton"));
+    REQUIRE(IsTaskbarCenterButtonClass(L"Taskbar.SearchButton"));
+    REQUIRE(IsTaskbarCenterButtonClass(L"Taskbar.TaskViewButton"));
+    REQUIRE_FALSE(IsTaskbarCenterButtonClass(L"Taskbar.SystemTrayIcon"));
+    REQUIRE_FALSE(IsTaskbarCenterButtonClass(L"Taskbar.ClockButton"));
+
+    REQUIRE(IsTaskbarTrayMarkerClass(L"Taskbar.SystemTrayIcon"));
+    REQUIRE(IsTaskbarTrayMarkerClass(L"Taskbar.ClockButton"));
+    REQUIRE_FALSE(IsTaskbarTrayMarkerClass(L"Taskbar.TaskListButton"));
+
+    REQUIRE(IsTaskbarButtonClass(L"Taskbar.TaskListButton"));
+    REQUIRE(IsTaskbarButtonClass(L"Taskbar.ClockButton"));
+    REQUIRE_FALSE(IsTaskbarButtonClass(L"Taskbar.TaskbarFrame"));
+    REQUIRE_FALSE(IsTaskbarButtonClass(L"Taskbar.TaskListButtonPanel"));
+
+    REQUIRE(IsWithinTaskbarFrame(784.0, 1137.0, 1920.0));
+    REQUIRE(IsWithinTaskbarFrame(0.0, 44.0, 1920.0));
+    REQUIRE_FALSE(IsWithinTaskbarFrame(-10044.0, -10000.0, 1920.0));
+    REQUIRE_FALSE(IsWithinTaskbarFrame(1900.0, 1944.0, 1920.0));
+    REQUIRE_FALSE(IsWithinTaskbarFrame(std::numeric_limits<double>::quiet_NaN(), 100.0, 1920.0));
+    REQUIRE_FALSE(IsWithinTaskbarFrame(10.0, 20.0, 0.0));
 }
 
 TEST_CASE("Tap reply encodes protocol version, tracked count and flags") {
