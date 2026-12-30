@@ -59,6 +59,69 @@ TEST_CASE("Tap style packing masks RGB to 24 bits and clamps opacity") {
     }
 }
 
+TEST_CASE("Blur optical recipe favors clean low-diffusion frosted glass") {
+    const OpticalRecipe atZero = ComputeOpticalRecipe(FillMode::Blur, 0.0);
+    REQUIRE(std::abs(atZero.tintOpacity - 0.05) <= 1e-9);
+    REQUIRE(std::abs(atZero.tintLuminosityOpacity - 0.05) <= 1e-9);
+    REQUIRE_FALSE(atZero.usesStroke);
+
+    const OpticalRecipe midpoint = ComputeOpticalRecipe(FillMode::Blur, 0.5);
+    REQUIRE(std::abs(midpoint.tintOpacity - 0.25) <= 1e-9);
+    REQUIRE(std::abs(midpoint.tintLuminosityOpacity - 0.05) <= 1e-9);
+
+    const OpticalRecipe atOne = ComputeOpticalRecipe(FillMode::Blur, 1.0);
+    REQUIRE(std::abs(atOne.tintOpacity - 0.45) <= 1e-9);
+    REQUIRE(std::abs(atOne.tintLuminosityOpacity - 0.05) <= 1e-9);
+    REQUIRE_FALSE(atOne.usesStroke);
+
+    const OpticalRecipe outOfRange = ComputeOpticalRecipe(FillMode::Blur, 4.0);
+    REQUIRE(std::abs(outOfRange.tintOpacity - 0.45) <= 1e-9);
+
+    const OpticalRecipe nanRecipe =
+        ComputeOpticalRecipe(FillMode::Blur, std::numeric_limits<double>::quiet_NaN());
+    REQUIRE(std::abs(nanRecipe.tintOpacity - 0.05) <= 1e-9);
+}
+
+TEST_CASE("Acrylic optical recipe uses dense luminosity, richer tint and stroke") {
+    const OpticalRecipe atZero = ComputeOpticalRecipe(FillMode::Acrylic, 0.0);
+    REQUIRE(std::abs(atZero.tintOpacity - 0.25) <= 1e-9);
+    REQUIRE(std::abs(atZero.tintLuminosityOpacity - 0.55) <= 1e-9);
+    REQUIRE(atZero.usesStroke);
+
+    const OpticalRecipe midpoint = ComputeOpticalRecipe(FillMode::Acrylic, 0.5);
+    REQUIRE(std::abs(midpoint.tintOpacity - 0.55) <= 1e-9);
+
+    const OpticalRecipe atOne = ComputeOpticalRecipe(FillMode::Acrylic, 1.0);
+    REQUIRE(std::abs(atOne.tintOpacity - 0.85) <= 1e-9);
+    REQUIRE(std::abs(atOne.tintLuminosityOpacity - 0.55) <= 1e-9);
+    REQUIRE(atOne.usesStroke);
+
+    for (const double slider : {0.0, 0.5, 1.0}) {
+        const OpticalRecipe blur = ComputeOpticalRecipe(FillMode::Blur, slider);
+        const OpticalRecipe acrylic = ComputeOpticalRecipe(FillMode::Acrylic, slider);
+        REQUIRE(blur.tintOpacity < acrylic.tintOpacity);
+        REQUIRE(blur.tintLuminosityOpacity < acrylic.tintLuminosityOpacity);
+    }
+}
+
+TEST_CASE("Acrylic stroke contrasts with tint brightness") {
+    REQUIRE(ComputeAcrylicStrokeArgb(0x202020u) == kAcrylicStrokeOnDarkTintArgb);
+    REQUIRE(ComputeAcrylicStrokeArgb(0x163A66u) == kAcrylicStrokeOnDarkTintArgb);
+    REQUIRE(ComputeAcrylicStrokeArgb(0xE8EEF5u) == kAcrylicStrokeOnLightTintArgb);
+    REQUIRE(ComputeAcrylicStrokeArgb(0xFFFFFFu) == kAcrylicStrokeOnLightTintArgb);
+    REQUIRE(((ComputeAcrylicStrokeArgb(0x202020u) >> 24) & 0xFFu) == kAcrylicStrokeAlpha);
+    REQUIRE_FALSE(IsLightTint(0x202020u));
+    REQUIRE(IsLightTint(0xE8EEF5u));
+}
+
+TEST_CASE("Fallback alpha follows effective tint opacity") {
+    REQUIRE(ComputeFallbackAlpha(FillMode::Blur, 0.05) == 13);
+    REQUIRE(ComputeFallbackAlpha(FillMode::Blur, 0.45) == 115);
+    REQUIRE(ComputeFallbackAlpha(FillMode::Acrylic, 0.25) == 0x80);
+    REQUIRE(ComputeFallbackAlpha(FillMode::Acrylic, 0.85) == 217);
+    REQUIRE(ComputeFallbackAlpha(FillMode::Clear, 0.85) == 0);
+}
+
 TEST_CASE("Tap reply encodes protocol version, tracked count and flags") {
     const DWORD_PTR available = MakeReply(3, true, false);
     REQUIRE(ReplyVersion(available) == kProtocolVersion);

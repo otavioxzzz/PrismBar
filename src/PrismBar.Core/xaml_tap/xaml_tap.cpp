@@ -3,9 +3,10 @@
 // Injected into explorer.exe through a thread-specific WH_CALLWNDPROC hook on a
 // taskbar UI thread. It initializes XAML Diagnostics as a Tool Adapter Plugin
 // (TAP), watches the taskbar visual tree for BackgroundFill/BackgroundStroke,
-// applies transparent SolidColorBrush (Clear) or AcrylicBrush with
-// BackgroundSource::Backdrop (Blur/Acrylic), and temporarily blocks Explorer's
-// own SetWindowCompositionAttribute calls while an effect is active.
+// applies transparent SolidColorBrush (Clear), calibrated AcrylicBrush recipes
+// with BackgroundSource::Backdrop (Blur = clean frosted glass, Acrylic = dense
+// material with top stroke), and temporarily blocks Explorer's own
+// SetWindowCompositionAttribute calls while an effect is active.
 //
 // Design notes are based on the public XAML Diagnostics TAP pattern (notably
 // TranslucentTB and ClearBar, MIT). Every WinRT/XAML entry point is guarded with
@@ -642,7 +643,9 @@ private:
             const bool acrylicFill = !target.stroke &&
                                      (mode_ == tap::FillMode::Blur || mode_ == tap::FillMode::Acrylic);
             if (acrylicFill) {
-                shape.Fill(make_acrylic_brush(tintRgb_, tintOpacity_, mode_ == tap::FillMode::Blur));
+                shape.Fill(make_acrylic_brush(tintRgb_, tintOpacity_, mode_));
+            } else if (target.stroke && mode_ == tap::FillMode::Acrylic) {
+                shape.Fill(make_acrylic_stroke_brush(tintRgb_));
             } else {
                 shape.Fill(make_transparent_brush());
             }
@@ -659,26 +662,31 @@ private:
         return brush;
     }
 
-    static wuxm::AcrylicBrush make_acrylic_brush(std::uint32_t rgb, double opacity, bool blurOnly) {
+    static wuxm::AcrylicBrush make_acrylic_brush(std::uint32_t rgb, double opacity, tap::FillMode mode) {
         const std::uint8_t red = static_cast<std::uint8_t>((rgb >> 16) & 0xFFu);
         const std::uint8_t green = static_cast<std::uint8_t>((rgb >> 8) & 0xFFu);
         const std::uint8_t blue = static_cast<std::uint8_t>(rgb & 0xFFu);
-
-        double clamped = std::isfinite(opacity) ? opacity : 0.0;
-        clamped = std::clamp(clamped, 0.0, 1.0);
-        const double effectiveOpacity = blurOnly ? 0.0 : clamped;
+        const tap::OpticalRecipe recipe = tap::ComputeOpticalRecipe(mode, opacity);
 
         wuxm::AcrylicBrush brush;
         brush.BackgroundSource(wuxm::AcrylicBackgroundSource::Backdrop);
         brush.TintColor(winrt::Windows::UI::Color{255, red, green, blue});
-        brush.TintOpacity(effectiveOpacity);
+        brush.TintOpacity(recipe.tintOpacity);
         brush.TintLuminosityOpacity(
-            winrt::box_value(effectiveOpacity).as<wf::IReference<double>>());
+            winrt::box_value(recipe.tintLuminosityOpacity).as<wf::IReference<double>>());
 
-        const std::uint8_t computedAlpha =
-            static_cast<std::uint8_t>(std::lround(effectiveOpacity * 255.0));
-        const std::uint8_t fallbackAlpha = blurOnly ? 0u : std::max<std::uint8_t>(0x80u, computedAlpha);
+        const std::uint8_t fallbackAlpha = tap::ComputeFallbackAlpha(mode, recipe.tintOpacity);
         brush.FallbackColor(winrt::Windows::UI::Color{fallbackAlpha, red, green, blue});
+        return brush;
+    }
+
+    static wuxm::SolidColorBrush make_acrylic_stroke_brush(std::uint32_t rgb) {
+        const std::uint32_t argb = tap::ComputeAcrylicStrokeArgb(rgb);
+        wuxm::SolidColorBrush brush;
+        brush.Color(winrt::Windows::UI::Color{static_cast<std::uint8_t>((argb >> 24) & 0xFFu),
+                                              static_cast<std::uint8_t>((argb >> 16) & 0xFFu),
+                                              static_cast<std::uint8_t>((argb >> 8) & 0xFFu),
+                                              static_cast<std::uint8_t>(argb & 0xFFu)});
         return brush;
     }
 

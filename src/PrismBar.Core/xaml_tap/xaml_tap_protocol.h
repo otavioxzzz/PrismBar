@@ -30,6 +30,85 @@ enum class FillMode : std::uint32_t {
     Acrylic = 3,
 };
 
+/// Optical recipes applied by the helper. Blur ("clean frosted glass") favors
+/// pure wallpaper blur with low milky diffusion and a lighter tint curve;
+/// Acrylic ("dense acrylic material") adds stronger luminous diffusion, a
+/// richer tint curve and a subtle 1px top stroke.
+struct OpticalRecipe {
+    double tintOpacity{0.0};
+    double tintLuminosityOpacity{0.0};
+    bool usesStroke{false};
+};
+
+inline constexpr double kBlurTintOpacityMin = 0.05;
+inline constexpr double kBlurTintOpacityMax = 0.45;
+inline constexpr double kBlurTintLuminosityOpacity = 0.05;
+inline constexpr double kAcrylicTintOpacityMin = 0.25;
+inline constexpr double kAcrylicTintOpacityMax = 0.85;
+inline constexpr double kAcrylicTintLuminosityOpacity = 0.55;
+inline constexpr std::uint8_t kAcrylicStrokeAlpha = 0x24u;
+inline constexpr std::uint32_t kAcrylicStrokeOnLightTintArgb =
+    static_cast<std::uint32_t>(kAcrylicStrokeAlpha) << 24; // Black over light tints.
+inline constexpr std::uint32_t kAcrylicStrokeOnDarkTintArgb =
+    (static_cast<std::uint32_t>(kAcrylicStrokeAlpha) << 24) | 0x00FFFFFFu; // White over dark tints.
+
+inline constexpr double ClampUnit(double value) noexcept {
+    if (!(value > 0.0)) {
+        return 0.0;
+    }
+    if (value > 1.0) {
+        return 1.0;
+    }
+    return value;
+}
+
+/// Maps the 0..1 opacity slider to the mode's tint curve. Blur stays between
+/// 0.05 and 0.45 with a fixed 0.05 luminosity diffusion; Acrylic spans 0.25 to
+/// 0.85 with a fixed 0.55 luminosity diffusion and enables the top stroke.
+inline constexpr OpticalRecipe ComputeOpticalRecipe(FillMode mode, double sliderOpacity) noexcept {
+    const double slider = ClampUnit(sliderOpacity);
+    if (mode == FillMode::Blur) {
+        return OpticalRecipe{kBlurTintOpacityMin + ((kBlurTintOpacityMax - kBlurTintOpacityMin) * slider),
+                             kBlurTintLuminosityOpacity,
+                             false};
+    }
+    if (mode == FillMode::Acrylic) {
+        return OpticalRecipe{kAcrylicTintOpacityMin +
+                                 ((kAcrylicTintOpacityMax - kAcrylicTintOpacityMin) * slider),
+                             kAcrylicTintLuminosityOpacity,
+                             true};
+    }
+    return OpticalRecipe{};
+}
+
+inline constexpr std::uint8_t ComputeFallbackAlpha(FillMode mode, double tintOpacity) noexcept {
+    if (mode != FillMode::Blur && mode != FillMode::Acrylic) {
+        return 0;
+    }
+    const auto alpha = static_cast<std::uint8_t>((ClampUnit(tintOpacity) * 255.0) + 0.5);
+    if (mode == FillMode::Acrylic && alpha < 0x80u) {
+        return 0x80u;
+    }
+    return alpha;
+}
+
+inline constexpr double PerceivedLuminance(std::uint32_t rgb) noexcept {
+    const double red = static_cast<double>((rgb >> 16) & 0xFFu) / 255.0;
+    const double green = static_cast<double>((rgb >> 8) & 0xFFu) / 255.0;
+    const double blue = static_cast<double>(rgb & 0xFFu) / 255.0;
+    return (0.2126 * red) + (0.7152 * green) + (0.0722 * blue);
+}
+
+inline constexpr bool IsLightTint(std::uint32_t rgb) noexcept {
+    return PerceivedLuminance(rgb) >= 0.5;
+}
+
+/// Picks a translucent black stroke for light tints and a translucent white
+/// stroke for dark tints, mirroring the Fluent top hairline.
+inline constexpr std::uint32_t ComputeAcrylicStrokeArgb(std::uint32_t rgb) noexcept {
+    return IsLightTint(rgb) ? kAcrylicStrokeOnLightTintArgb : kAcrylicStrokeOnDarkTintArgb;
+}
+
 /// lParam layout for kMsgSetStyle on x64:
 ///   bits  0..23: tint RGB (0x00RRGGBB)
 ///   bits 24..39: quantized tint opacity (0..65535)

@@ -11,6 +11,15 @@ namespace PrismBar.App.Views;
 
 public sealed partial class AppearancePage : Page
 {
+    // Keep these recipes in sync with src/PrismBar.Core/xaml_tap/xaml_tap_protocol.h.
+    private const double BlurTintOpacityMin = 0.05;
+    private const double BlurTintOpacityMax = 0.45;
+    private const double BlurTintLuminosityOpacity = 0.05;
+    private const double AcrylicTintOpacityMin = 0.25;
+    private const double AcrylicTintOpacityMax = 0.85;
+    private const double AcrylicTintLuminosityOpacity = 0.55;
+    private const byte AcrylicStrokeAlpha = 0x24;
+
     private MainViewModel? _subscribedViewModel;
 
     public AppearancePage()
@@ -77,7 +86,8 @@ public sealed partial class AppearancePage : Page
         {
             PrismModeIds.Clear => new SolidColorBrush(ColorHex.FromArgb(0, 255, 255, 255)),
             PrismModeIds.Default => new SolidColorBrush(ColorHex.FromArgb(0x1F, 255, 255, 255)),
-            _ => new SolidColorBrush(ColorHex.FromArgb(0x2E, 255, 255, 255)),
+            PrismModeIds.Acrylic => new SolidColorBrush(CreateAcrylicStrokeColor(tint)),
+            _ => new SolidColorBrush(ColorHex.FromArgb(0, 255, 255, 255)),
         };
     }
 
@@ -86,25 +96,54 @@ public sealed partial class AppearancePage : Page
         return mode switch
         {
             PrismModeIds.Clear => new SolidColorBrush(ColorHex.FromArgb(0, 0, 0, 0)),
-            PrismModeIds.Blur => CreateAcrylicBrush(tint, 0.0, blurOnly: true),
-            PrismModeIds.Acrylic => CreateAcrylicBrush(tint, opacity, blurOnly: false),
+            PrismModeIds.Blur => CreateAcrylicBrush(
+                tint,
+                opacity,
+                BlurTintOpacityMin,
+                BlurTintOpacityMax,
+                BlurTintLuminosityOpacity,
+                minimumFallbackAlpha: 0),
+            PrismModeIds.Acrylic => CreateAcrylicBrush(
+                tint,
+                opacity,
+                AcrylicTintOpacityMin,
+                AcrylicTintOpacityMax,
+                AcrylicTintLuminosityOpacity,
+                minimumFallbackAlpha: 0x80),
             _ => new SolidColorBrush(ColorHex.FromArgb(0xCC, 0x20, 0x20, 0x20)),
         };
     }
 
-    private static AcrylicBrush CreateAcrylicBrush(Color tint, double opacity, bool blurOnly)
+    private static AcrylicBrush CreateAcrylicBrush(
+        Color tint,
+        double sliderOpacity,
+        double tintOpacityMin,
+        double tintOpacityMax,
+        double tintLuminosityOpacity,
+        int minimumFallbackAlpha)
     {
-        var effectiveOpacity = blurOnly ? 0.0 : Math.Clamp(opacity, 0.0, 1.0);
-        var fallbackAlpha = blurOnly
-            ? (byte)0
-            : (byte)Math.Max(0x80, (int)Math.Round(effectiveOpacity * 255.0));
+        var slider = Math.Clamp(sliderOpacity, 0.0, 1.0);
+        var effectiveOpacity = tintOpacityMin + ((tintOpacityMax - tintOpacityMin) * slider);
+        var computedFallbackAlpha = (int)Math.Round(effectiveOpacity * 255.0, MidpointRounding.AwayFromZero);
+        var fallbackAlpha = (byte)Math.Max(minimumFallbackAlpha, computedFallbackAlpha);
 
         return new AcrylicBrush
         {
             TintColor = ColorHex.FromArgb(255, tint.R, tint.G, tint.B),
             TintOpacity = effectiveOpacity,
-            TintLuminosityOpacity = effectiveOpacity,
+            TintLuminosityOpacity = tintLuminosityOpacity,
             FallbackColor = ColorHex.FromArgb(fallbackAlpha, tint.R, tint.G, tint.B),
         };
+    }
+
+    private static Color CreateAcrylicStrokeColor(Color tint)
+    {
+        var red = tint.R / 255.0;
+        var green = tint.G / 255.0;
+        var blue = tint.B / 255.0;
+        var luminance = (0.2126 * red) + (0.7152 * green) + (0.0722 * blue);
+        return luminance >= 0.5
+            ? ColorHex.FromArgb(AcrylicStrokeAlpha, 0, 0, 0)
+            : ColorHex.FromArgb(AcrylicStrokeAlpha, 255, 255, 255);
     }
 }

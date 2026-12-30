@@ -367,7 +367,7 @@
 
         <controls:SettingsCard
           Header="Cor da tinta"
-          Description="Cor aplicada ao fundo da barra de tarefas nos modos Clear e Acrylic."
+          Description="Cor aplicada ao fundo da barra de tarefas nos modos Clear, Blur e Acrylic."
           CornerRadius="8">
           <controls:SettingsCard.HeaderIcon>
             <FontIcon Glyph="&#xE790;" />
@@ -422,7 +422,7 @@
 
         <controls:SettingsCard
           Header="Paleta rápida"
-          Description="Cores recomendadas para os modos Clear e Acrylic."
+          Description="Cores recomendadas para os modos Clear, Blur e Acrylic."
           ContentAlignment="Vertical"
           
           CornerRadius="8">
@@ -490,7 +490,7 @@
 
         <controls:SettingsCard
           Header="Opacidade e intensidade"
-          Description="Intensidade da cor da tinta aplicada à barra de tarefas."
+          Description="Curva da tinta: Blur usa 5% a 45% (difusão 5%); Acrylic usa 25% a 85% (difusão 55%)."
           CornerRadius="8">
           <controls:SettingsCard.HeaderIcon>
             <FontIcon Glyph="&#xE706;" />

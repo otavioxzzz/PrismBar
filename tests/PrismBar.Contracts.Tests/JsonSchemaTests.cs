@@ -79,6 +79,31 @@ public sealed class JsonSchemaTests
     }
 
     [Fact]
+    public void ModesCatalogDescribesDistinctBlurAndAcrylicRecipes()
+    {
+        var catalogPath = SchemaPath("modes.json");
+        var catalog = JsonNode.Parse(File.ReadAllText(catalogPath))!.AsObject();
+        var modes = catalog["modes"]!.AsArray();
+
+        var blur = modes.Single(mode => mode!["id"]!.GetValue<string>() == PrismModeIds.Blur)!;
+        var acrylic = modes.Single(mode => mode!["id"]!.GetValue<string>() == PrismModeIds.Acrylic)!;
+
+        var blurDescription = blur["description"]!.GetValue<string>();
+        var acrylicDescription = acrylic["description"]!.GetValue<string>();
+
+        Assert.True(blur["usesXamlDiagnostics"]!.GetValue<bool>());
+        Assert.True(acrylic["usesXamlDiagnostics"]!.GetValue<bool>());
+        Assert.True(blur["supportsTint"]!.GetValue<bool>());
+        Assert.True(acrylic["supportsTint"]!.GetValue<bool>());
+        Assert.NotEqual(blurDescription, acrylicDescription);
+        Assert.Contains("TintLuminosityOpacity 0.05", blurDescription, StringComparison.Ordinal);
+        Assert.Contains("TintOpacity 0.05 a 0.45", blurDescription, StringComparison.Ordinal);
+        Assert.Contains("TintLuminosityOpacity 0.55", acrylicDescription, StringComparison.Ordinal);
+        Assert.Contains("TintOpacity 0.25 a 0.85", acrylicDescription, StringComparison.Ordinal);
+        Assert.Contains("BackgroundStroke", acrylicDescription, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void IpcSchemaAcceptsTypedCommandResponseAndEventEnvelopes()
     {
         var schema = LoadSchema("ipc.schema.json");

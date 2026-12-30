@@ -18,14 +18,14 @@
     {
       "id": "blur",
       "displayName": "Blur",
-      "description": "Aplica um pincel AcrylicBrush com BackgroundSource::Backdrop para desfocar o que está atrás da barra, sem tinta.",
+      "description": "Vidro fosco limpo: AcrylicBrush com BackgroundSource::Backdrop, difusão leitosa baixa (TintLuminosityOpacity 0.05) e tinta leve (TintOpacity 0.05 a 0.45) para preservar o desfoque vivo do papel de parede.",
       "usesXamlDiagnostics": true,
       "supportsTint": true
     },
     {
       "id": "acrylic",
       "displayName": "Acrylic",
-      "description": "Aplica um pincel AcrylicBrush com BackgroundSource::Backdrop e tinta (TintColor/TintOpacity) configuráveis.",
+      "description": "Material acrílico denso: AcrylicBrush com BackgroundSource::Backdrop, difusão luminosa marcante (TintLuminosityOpacity 0.55), tinta rica (TintOpacity 0.25 a 0.85) e BackgroundStroke superior de 1px conforme o brilho da tinta.",
       "usesXamlDiagnostics": true,
       "supportsTint": true
     }
