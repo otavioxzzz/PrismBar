@@ -59,48 +59,51 @@ TEST_CASE("Tap style packing masks RGB to 24 bits and clamps opacity") {
     }
 }
 
-TEST_CASE("Blur optical recipe favors clean low-diffusion frosted glass") {
+TEST_CASE("Blur optical recipe uses dense matte luminosity, strong tint and no stroke") {
     const OpticalRecipe atZero = ComputeOpticalRecipe(FillMode::Blur, 0.0);
-    REQUIRE(std::abs(atZero.tintOpacity - 0.05) <= 1e-9);
-    REQUIRE(std::abs(atZero.tintLuminosityOpacity - 0.05) <= 1e-9);
+    REQUIRE(std::abs(atZero.tintOpacity - 0.15) <= 1e-9);
+    REQUIRE(std::abs(atZero.tintLuminosityOpacity - 0.80) <= 1e-9);
     REQUIRE_FALSE(atZero.usesStroke);
 
     const OpticalRecipe midpoint = ComputeOpticalRecipe(FillMode::Blur, 0.5);
-    REQUIRE(std::abs(midpoint.tintOpacity - 0.25) <= 1e-9);
-    REQUIRE(std::abs(midpoint.tintLuminosityOpacity - 0.05) <= 1e-9);
+    REQUIRE(std::abs(midpoint.tintOpacity - 0.525) <= 1e-9);
+    REQUIRE(std::abs(midpoint.tintLuminosityOpacity - 0.80) <= 1e-9);
 
     const OpticalRecipe atOne = ComputeOpticalRecipe(FillMode::Blur, 1.0);
-    REQUIRE(std::abs(atOne.tintOpacity - 0.45) <= 1e-9);
-    REQUIRE(std::abs(atOne.tintLuminosityOpacity - 0.05) <= 1e-9);
+    REQUIRE(std::abs(atOne.tintOpacity - 0.90) <= 1e-9);
+    REQUIRE(std::abs(atOne.tintLuminosityOpacity - 0.80) <= 1e-9);
     REQUIRE_FALSE(atOne.usesStroke);
 
     const OpticalRecipe outOfRange = ComputeOpticalRecipe(FillMode::Blur, 4.0);
-    REQUIRE(std::abs(outOfRange.tintOpacity - 0.45) <= 1e-9);
+    REQUIRE(std::abs(outOfRange.tintOpacity - 0.90) <= 1e-9);
 
     const OpticalRecipe nanRecipe =
         ComputeOpticalRecipe(FillMode::Blur, std::numeric_limits<double>::quiet_NaN());
-    REQUIRE(std::abs(nanRecipe.tintOpacity - 0.05) <= 1e-9);
+    REQUIRE(std::abs(nanRecipe.tintOpacity - 0.15) <= 1e-9);
 }
 
-TEST_CASE("Acrylic optical recipe uses dense luminosity, richer tint and stroke") {
+TEST_CASE("Acrylic optical recipe uses translucent luminosity, light tint and stroke") {
     const OpticalRecipe atZero = ComputeOpticalRecipe(FillMode::Acrylic, 0.0);
-    REQUIRE(std::abs(atZero.tintOpacity - 0.25) <= 1e-9);
-    REQUIRE(std::abs(atZero.tintLuminosityOpacity - 0.55) <= 1e-9);
+    REQUIRE(std::abs(atZero.tintOpacity - 0.08) <= 1e-9);
+    REQUIRE(std::abs(atZero.tintLuminosityOpacity - 0.20) <= 1e-9);
     REQUIRE(atZero.usesStroke);
 
     const OpticalRecipe midpoint = ComputeOpticalRecipe(FillMode::Acrylic, 0.5);
-    REQUIRE(std::abs(midpoint.tintOpacity - 0.55) <= 1e-9);
+    REQUIRE(std::abs(midpoint.tintOpacity - 0.315) <= 1e-9);
+    REQUIRE(std::abs(midpoint.tintLuminosityOpacity - 0.20) <= 1e-9);
 
     const OpticalRecipe atOne = ComputeOpticalRecipe(FillMode::Acrylic, 1.0);
-    REQUIRE(std::abs(atOne.tintOpacity - 0.85) <= 1e-9);
-    REQUIRE(std::abs(atOne.tintLuminosityOpacity - 0.55) <= 1e-9);
+    REQUIRE(std::abs(atOne.tintOpacity - 0.55) <= 1e-9);
+    REQUIRE(std::abs(atOne.tintLuminosityOpacity - 0.20) <= 1e-9);
     REQUIRE(atOne.usesStroke);
 
     for (const double slider : {0.0, 0.5, 1.0}) {
         const OpticalRecipe blur = ComputeOpticalRecipe(FillMode::Blur, slider);
         const OpticalRecipe acrylic = ComputeOpticalRecipe(FillMode::Acrylic, slider);
-        REQUIRE(blur.tintOpacity < acrylic.tintOpacity);
-        REQUIRE(blur.tintLuminosityOpacity < acrylic.tintLuminosityOpacity);
+        REQUIRE(blur.tintOpacity > acrylic.tintOpacity);
+        REQUIRE(blur.tintLuminosityOpacity > acrylic.tintLuminosityOpacity);
+        REQUIRE_FALSE(blur.usesStroke);
+        REQUIRE(acrylic.usesStroke);
     }
 }
 
@@ -115,11 +118,11 @@ TEST_CASE("Acrylic stroke contrasts with tint brightness") {
 }
 
 TEST_CASE("Fallback alpha follows effective tint opacity") {
-    REQUIRE(ComputeFallbackAlpha(FillMode::Blur, 0.05) == 13);
-    REQUIRE(ComputeFallbackAlpha(FillMode::Blur, 0.45) == 115);
-    REQUIRE(ComputeFallbackAlpha(FillMode::Acrylic, 0.25) == 0x80);
-    REQUIRE(ComputeFallbackAlpha(FillMode::Acrylic, 0.85) == 217);
-    REQUIRE(ComputeFallbackAlpha(FillMode::Clear, 0.85) == 0);
+    REQUIRE(ComputeFallbackAlpha(FillMode::Blur, 0.15) == 38);
+    REQUIRE(ComputeFallbackAlpha(FillMode::Blur, 0.90) == 230);
+    REQUIRE(ComputeFallbackAlpha(FillMode::Acrylic, 0.08) == 0x80);
+    REQUIRE(ComputeFallbackAlpha(FillMode::Acrylic, 0.55) == 140);
+    REQUIRE(ComputeFallbackAlpha(FillMode::Clear, 0.90) == 0);
 }
 
 TEST_CASE("Tap reply encodes protocol version, tracked count and flags") {

@@ -527,16 +527,16 @@ public sealed partial class MainViewModel : ObservableObject
             new ModeOption(
                 PrismModeIds.Blur,
                 "Blur",
-                "Vidro fosco limpo: desfoque vivo do papel de parede com difusão leitosa mínima (5%) e tinta leve (5% a 45%).",
+                "Fosco sólido e aveludado: difusão alta (80%) bloqueia o excesso de luz do papel de parede, tinta forte (15% a 90%) e sem borda de vidro.",
                 wallpaper,
-                new SolidColorBrush(ColorHex.FromArgb(0x4D, 0xFF, 0xFF, 0xFF)),
+                new SolidColorBrush(ColorHex.FromArgb(0xE6, 0x20, 0x20, 0x20)),
                 SelectMode),
             new ModeOption(
                 PrismModeIds.Acrylic,
                 "Acrylic",
-                "Material acrílico denso: difusão luminosa marcante (55%), tinta rica (25% a 85%) e brilho superior sutil.",
+                "Vidro cristalino translúcido: difusão baixa (20%) preserva as cores vivas do papel de parede, tinta leve (8% a 55%) e borda superior iluminada.",
                 wallpaper,
-                new SolidColorBrush(ColorHex.FromArgb(0xCC, 0x6C, 0x4C, 0xE0)),
+                new SolidColorBrush(ColorHex.FromArgb(0x99, 0x6C, 0x4C, 0xE0)),
                 SelectMode),
         ];
     }

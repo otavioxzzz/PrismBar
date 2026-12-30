@@ -4,8 +4,9 @@
 // taskbar UI thread. It initializes XAML Diagnostics as a Tool Adapter Plugin
 // (TAP), watches the taskbar visual tree for BackgroundFill/BackgroundStroke,
 // applies transparent SolidColorBrush (Clear), calibrated AcrylicBrush recipes
-// with BackgroundSource::Backdrop (Blur = clean frosted glass, Acrylic = dense
-// material with top stroke), and temporarily blocks Explorer's own
+// with BackgroundSource::Backdrop (Blur = solid matte/velvety with strong tint
+// and no stroke, Acrylic = translucent crystalline glass with a 1px illuminated
+// top stroke), and temporarily blocks Explorer's own
 // SetWindowCompositionAttribute calls while an effect is active.
 //
 // Design notes are based on the public XAML Diagnostics TAP pattern (notably

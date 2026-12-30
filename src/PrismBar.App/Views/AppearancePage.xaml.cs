@@ -12,12 +12,12 @@ namespace PrismBar.App.Views;
 public sealed partial class AppearancePage : Page
 {
     // Keep these recipes in sync with src/PrismBar.Core/xaml_tap/xaml_tap_protocol.h.
-    private const double BlurTintOpacityMin = 0.05;
-    private const double BlurTintOpacityMax = 0.45;
-    private const double BlurTintLuminosityOpacity = 0.05;
-    private const double AcrylicTintOpacityMin = 0.25;
-    private const double AcrylicTintOpacityMax = 0.85;
-    private const double AcrylicTintLuminosityOpacity = 0.55;
+    private const double BlurTintOpacityMin = 0.15;
+    private const double BlurTintOpacityMax = 0.90;
+    private const double BlurTintLuminosityOpacity = 0.80;
+    private const double AcrylicTintOpacityMin = 0.08;
+    private const double AcrylicTintOpacityMax = 0.55;
+    private const double AcrylicTintLuminosityOpacity = 0.20;
     private const byte AcrylicStrokeAlpha = 0x24;
 
     private MainViewModel? _subscribedViewModel;
@@ -85,6 +85,7 @@ public sealed partial class AppearancePage : Page
         PreviewTaskbarBar.BorderBrush = mode switch
         {
             PrismModeIds.Clear => new SolidColorBrush(ColorHex.FromArgb(0, 255, 255, 255)),
+            PrismModeIds.Blur => new SolidColorBrush(ColorHex.FromArgb(0, 255, 255, 255)),
             PrismModeIds.Default => new SolidColorBrush(ColorHex.FromArgb(0x1F, 255, 255, 255)),
             PrismModeIds.Acrylic => new SolidColorBrush(CreateAcrylicStrokeColor(tint)),
             _ => new SolidColorBrush(ColorHex.FromArgb(0, 255, 255, 255)),

@@ -96,10 +96,11 @@ public sealed class JsonSchemaTests
         Assert.True(blur["supportsTint"]!.GetValue<bool>());
         Assert.True(acrylic["supportsTint"]!.GetValue<bool>());
         Assert.NotEqual(blurDescription, acrylicDescription);
-        Assert.Contains("TintLuminosityOpacity 0.05", blurDescription, StringComparison.Ordinal);
-        Assert.Contains("TintOpacity 0.05 a 0.45", blurDescription, StringComparison.Ordinal);
-        Assert.Contains("TintLuminosityOpacity 0.55", acrylicDescription, StringComparison.Ordinal);
-        Assert.Contains("TintOpacity 0.25 a 0.85", acrylicDescription, StringComparison.Ordinal);
+        Assert.Contains("TintLuminosityOpacity 0.80", blurDescription, StringComparison.Ordinal);
+        Assert.Contains("TintOpacity 0.15 a 0.90", blurDescription, StringComparison.Ordinal);
+        Assert.Contains("BackgroundStroke transparente", blurDescription, StringComparison.Ordinal);
+        Assert.Contains("TintLuminosityOpacity 0.20", acrylicDescription, StringComparison.Ordinal);
+        Assert.Contains("TintOpacity 0.08 a 0.55", acrylicDescription, StringComparison.Ordinal);
         Assert.Contains("BackgroundStroke", acrylicDescription, StringComparison.Ordinal);
     }
 

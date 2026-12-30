@@ -30,22 +30,23 @@ enum class FillMode : std::uint32_t {
     Acrylic = 3,
 };
 
-/// Optical recipes applied by the helper. Blur ("clean frosted glass") favors
-/// pure wallpaper blur with low milky diffusion and a lighter tint curve;
-/// Acrylic ("dense acrylic material") adds stronger luminous diffusion, a
-/// richer tint curve and a subtle 1px top stroke.
+/// Optical recipes applied by the helper. Blur ("solid matte/velvety") blocks
+/// raw wallpaper light with high luminosity opacity and a strong tint curve,
+/// with no stroke; Acrylic ("translucent crystalline glass") keeps wallpaper
+/// colors vivid with low luminosity opacity, a lighter tint curve and a subtle
+/// 1px illuminated top stroke.
 struct OpticalRecipe {
     double tintOpacity{0.0};
     double tintLuminosityOpacity{0.0};
     bool usesStroke{false};
 };
 
-inline constexpr double kBlurTintOpacityMin = 0.05;
-inline constexpr double kBlurTintOpacityMax = 0.45;
-inline constexpr double kBlurTintLuminosityOpacity = 0.05;
-inline constexpr double kAcrylicTintOpacityMin = 0.25;
-inline constexpr double kAcrylicTintOpacityMax = 0.85;
-inline constexpr double kAcrylicTintLuminosityOpacity = 0.55;
+inline constexpr double kBlurTintOpacityMin = 0.15;
+inline constexpr double kBlurTintOpacityMax = 0.90;
+inline constexpr double kBlurTintLuminosityOpacity = 0.80;
+inline constexpr double kAcrylicTintOpacityMin = 0.08;
+inline constexpr double kAcrylicTintOpacityMax = 0.55;
+inline constexpr double kAcrylicTintLuminosityOpacity = 0.20;
 inline constexpr std::uint8_t kAcrylicStrokeAlpha = 0x24u;
 inline constexpr std::uint32_t kAcrylicStrokeOnLightTintArgb =
     static_cast<std::uint32_t>(kAcrylicStrokeAlpha) << 24; // Black over light tints.
@@ -62,9 +63,9 @@ inline constexpr double ClampUnit(double value) noexcept {
     return value;
 }
 
-/// Maps the 0..1 opacity slider to the mode's tint curve. Blur stays between
-/// 0.05 and 0.45 with a fixed 0.05 luminosity diffusion; Acrylic spans 0.25 to
-/// 0.85 with a fixed 0.55 luminosity diffusion and enables the top stroke.
+/// Maps the 0..1 opacity slider to the mode's tint curve. Blur spans 0.15 to
+/// 0.90 with a fixed 0.80 luminosity opacity and no stroke; Acrylic spans 0.08
+/// to 0.55 with a fixed 0.20 luminosity opacity and enables the top stroke.
 inline constexpr OpticalRecipe ComputeOpticalRecipe(FillMode mode, double sliderOpacity) noexcept {
     const double slider = ClampUnit(sliderOpacity);
     if (mode == FillMode::Blur) {
