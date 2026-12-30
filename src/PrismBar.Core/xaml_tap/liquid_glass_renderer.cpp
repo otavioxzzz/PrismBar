@@ -8,6 +8,7 @@
 #include <string_view>
 
 #include <winrt/Windows.Foundation.Collections.h>
+#include <winrt/Windows.Foundation.Numerics.h>
 #include <winrt/Windows.UI.h>
 
 namespace prism::core::xaml_tap {
@@ -17,6 +18,7 @@ namespace wux = winrt::Windows::UI::Xaml;
 namespace wuxm = winrt::Windows::UI::Xaml::Media;
 namespace wuxs = winrt::Windows::UI::Xaml::Shapes;
 namespace wf = winrt::Windows::Foundation;
+namespace wfn = winrt::Windows::Foundation::Numerics;
 
 constexpr double kLayoutEpsilon = 0.25;
 
@@ -46,14 +48,15 @@ wuxm::LinearGradientBrush make_specular_brush(FillMode mode) {
         std::uint8_t green;
         std::uint8_t blue;
     };
-    // Warm highlight at the top-left corner transitioning to a cool highlight
-    // at the bottom-right corner, with a soft middle for the glass bevel.
+    // Warm highlight at the top-left corner transitioning through a cool
+    // intermediate reflection and a transparent center to a cool luminous
+    // counter-reflection at the bottom-right corner (iOS 26 lens thickness).
     constexpr StopColor kStops[] = {
-        {0.00, 255, 252, 244},
-        {0.25, 245, 251, 248},
-        {0.50, 236, 246, 251},
-        {0.75, 226, 241, 253},
-        {1.00, 215, 236, 255},
+        {0.00, 255, 253, 246},
+        {0.25, 244, 250, 252},
+        {0.50, 232, 244, 255},
+        {0.75, 224, 240, 255},
+        {1.00, 212, 234, 255},
     };
 
     wuxm::LinearGradientBrush brush;
@@ -69,6 +72,38 @@ wuxm::LinearGradientBrush make_specular_brush(FillMode mode) {
         brush.GradientStops().Append(stop);
     }
     return brush;
+}
+
+wuxm::LinearGradientBrush make_top_gloss_brush(FillMode mode, double sliderOpacity) {
+    constexpr double kOffsets[] = {0.0, 0.30, 0.58, 1.0};
+    const bool light = mode == FillMode::LiquidGlassLight;
+    const std::uint8_t red = light ? 255 : 235;
+    const std::uint8_t green = light ? 253 : 245;
+    const std::uint8_t blue = light ? 248 : 255;
+    const double scale = ClampUnit(sliderOpacity);
+
+    wuxm::LinearGradientBrush brush;
+    brush.StartPoint(wf::Point{0.0, 0.0});
+    brush.EndPoint(wf::Point{0.0, 1.0});
+    for (const double offset : kOffsets) {
+        wuxm::GradientStop stop;
+        stop.Offset(offset);
+        const double alpha = ClampUnit(LiquidGlassTopGlossAlpha(mode, offset) * scale);
+        stop.Color(winrt::Windows::UI::Color{
+            static_cast<std::uint8_t>((alpha * 255.0) + 0.5), red, green, blue});
+        brush.GradientStops().Append(stop);
+    }
+    return brush;
+}
+
+void apply_elevation(wuxs::Shape const& shape) noexcept {
+    try {
+        wuxm::ThemeShadow shadow;
+        shape.Shadow(shadow);
+        shape.Translation(wfn::float3{0.0f, 0.0f, static_cast<float>(kLiquidGlassElevationZ)});
+    } catch (...) {
+        // Elevation is decorative; keep the glass material if ThemeShadow is unavailable.
+    }
 }
 
 bool layouts_close(const CapsuleLayout& left, const CapsuleLayout& right) noexcept {
@@ -116,16 +151,17 @@ void LiquidGlassRenderer::apply_shape(wuxs::Shape const& shape,
         }
         entry.stroke = stroke;
         if (entry.stroke) {
-            // BackgroundStroke is the historical 1px top hairline filled shape;
-            // the capsule border is rendered on BackgroundFill's Stroke instead,
-            // so keep this layer transparent but still capsule-shaped.
-            shape.Fill(make_transparent_brush());
+            // BackgroundStroke carries the curved top inner gloss aligned exactly
+            // to the capsule; the refractive rim is rendered on BackgroundFill's
+            // Stroke instead, so this layer keeps no visible outline.
+            shape.Fill(make_top_gloss_brush(mode, sliderOpacity));
             shape.Stroke(make_transparent_brush());
             shape.StrokeThickness(0.0);
         } else {
             shape.Fill(MakeMaterialBrush(mode, sliderOpacity));
             shape.Stroke(make_specular_brush(mode));
             shape.StrokeThickness(kLiquidGlassSpecularStrokeThickness);
+            apply_elevation(shape);
         }
         if (hasLayout_) {
             apply_entry_layout(entry, currentLayout_);
@@ -322,6 +358,8 @@ void LiquidGlassRenderer::capture_shape(GlassShape& entry) {
     entry.savedFill = shape.ReadLocalValue(wuxs::Shape::FillProperty());
     entry.savedStroke = shape.ReadLocalValue(wuxs::Shape::StrokeProperty());
     entry.savedStrokeThickness = shape.ReadLocalValue(wuxs::Shape::StrokeThicknessProperty());
+    entry.savedShadow = shape.ReadLocalValue(wux::UIElement::ShadowProperty());
+    entry.savedTranslation = shape.Translation();
     entry.savedWidth = shape.ReadLocalValue(wux::FrameworkElement::WidthProperty());
     entry.savedHeight = shape.ReadLocalValue(wux::FrameworkElement::HeightProperty());
     entry.savedMargin = shape.ReadLocalValue(wux::FrameworkElement::MarginProperty());
@@ -346,6 +384,8 @@ void LiquidGlassRenderer::restore_shape(GlassShape& entry) noexcept {
             restore_local(shape, wuxs::Shape::FillProperty(), entry.savedFill);
             restore_local(shape, wuxs::Shape::StrokeProperty(), entry.savedStroke);
             restore_local(shape, wuxs::Shape::StrokeThicknessProperty(), entry.savedStrokeThickness);
+            restore_local(shape, wux::UIElement::ShadowProperty(), entry.savedShadow);
+            shape.Translation(entry.savedTranslation);
             restore_local(shape, wux::FrameworkElement::WidthProperty(), entry.savedWidth);
             restore_local(shape, wux::FrameworkElement::HeightProperty(), entry.savedHeight);
             restore_local(shape, wux::FrameworkElement::MarginProperty(), entry.savedMargin);
@@ -367,6 +407,8 @@ void LiquidGlassRenderer::restore_shape(GlassShape& entry) noexcept {
     entry.savedFill = nullptr;
     entry.savedStroke = nullptr;
     entry.savedStrokeThickness = nullptr;
+    entry.savedShadow = nullptr;
+    entry.savedTranslation = wfn::float3{0.0f, 0.0f, 0.0f};
     entry.savedWidth = nullptr;
     entry.savedHeight = nullptr;
     entry.savedMargin = nullptr;

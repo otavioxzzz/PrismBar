@@ -17,8 +17,8 @@ if ([string]::IsNullOrWhiteSpace($PublishDirectory)) {
 }
 
 $requiredFiles = @(
-    'PrismBar.App.exe',
-    'PrismBar.App.pri',
+    'PrismBar.exe',
+    'PrismBar.pri',
     'PrismBar.Core.dll',
     'PrismBar.XamlTap.dll',
     'Assets\PrismBar.ico'

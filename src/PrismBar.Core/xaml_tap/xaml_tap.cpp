@@ -8,9 +8,9 @@
 // progressive colored matte with no stroke, Acrylic = crystalline glass with a
 // 1px illuminated top stroke), renders the iOS 26 inspired Liquid Glass
 // capsule for liquid-glass-light/liquid-glass-dark (floating rounded capsule
-// with a diagonal specular Stroke animated over 150 ms ease-out), and
-// temporarily blocks Explorer's own SetWindowCompositionAttribute calls while
-// an effect is active.
+// with a 5-stop refractive diagonal rim, curved top inner gloss, ThemeShadow
+// elevation and 150 ms ease-out animation), and temporarily blocks Explorer's
+// own SetWindowCompositionAttribute calls while an effect is active.
 //
 // Design notes are based on the public XAML Diagnostics TAP pattern (notably
 // TranslucentTB and ClearBar, MIT). Every WinRT/XAML entry point is guarded with

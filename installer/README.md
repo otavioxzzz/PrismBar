@@ -22,7 +22,7 @@ O script executa, nesta ordem:
 4. `dotnet test tests\PrismBar.Contracts.Tests\PrismBar.Contracts.Tests.csproj -c Release`
 5. `dotnet publish src\PrismBar.App\PrismBar.App.csproj -c Release -r win-x64 --self-contained true -p:Platform=x64 -o artifacts\publish\win-x64`
 6. Cópia de `PrismBar.Core.dll` e `PrismBar.XamlTap.dll` (e `.pdb`, se existirem) para `artifacts\publish\win-x64`.
-7. Validação de que o publish contém `PrismBar.App.exe`, `PrismBar.App.pri`, `PrismBar.Core.dll`, `PrismBar.XamlTap.dll` e `Assets\PrismBar.ico`; o `PrismBar.App.pri` é gerado pelo tooling WinUI (`EnableMsixTooling`) e é obrigatório para carregar o XAML do app.
+7. Validação de que o publish contém `PrismBar.exe`, `PrismBar.pri`, `PrismBar.Core.dll`, `PrismBar.XamlTap.dll` e `Assets\PrismBar.ico`; o `PrismBar.pri` é gerado pelo tooling WinUI (`EnableMsixTooling`) e é obrigatório para carregar o XAML do app.
 
 Se uma versão anterior do helper já estiver carregada no `explorer.exe` (por exemplo, após executar o app a partir de `artifacts\publish\win-x64`), o Windows bloqueia a substituição de `PrismBar.XamlTap.dll` até o Explorer ser reiniciado. Nesse caso, reinicie o `explorer.exe` e rode o build novamente.
 
@@ -46,10 +46,10 @@ Saídas em `artifacts/`:
 - `PrismBar-0.1.0-win-x64.zip`
 - `PrismBar-0.1.0-win-x64.zip.sha256`
 
-O script falha se `PrismBar.App.exe`, `PrismBar.App.pri`, `PrismBar.Core.dll`, `PrismBar.XamlTap.dll` ou `Assets\PrismBar.ico` não estiverem presentes no diretório de publish.
+O script falha se `PrismBar.exe`, `PrismBar.pri`, `PrismBar.Core.dll`, `PrismBar.XamlTap.dll` ou `Assets\PrismBar.ico` não estiverem presentes no diretório de publish.
 
 ## Executar o pacote portátil
 
-Descompacte o ZIP em qualquer pasta e execute `PrismBar.App.exe`. O app abre a janela de configurações e permanece na bandeja do sistema. A configuração fica em `%LOCALAPPDATA%\PrismBar\settings.json`; falhas não tratadas de inicialização são registradas em `%LOCALAPPDATA%\PrismBar\startup-crash.log`.
+Descompacte o ZIP em qualquer pasta e execute `PrismBar.exe`. O app abre a janela de configurações e permanece na bandeja do sistema; fechar a janela libera sua memória e o clique no ícone da bandeja a recria sob demanda. A configuração fica em `%LOCALAPPDATA%\PrismBar\settings.json`; falhas não tratadas de inicialização são registradas em `%LOCALAPPDATA%\PrismBar\startup-crash.log`.
 
 Para desenvolvimento, `PRISMBAR_CORE_PATH` pode apontar para um `PrismBar.Core.dll` fora do diretório do executável; o helper `PrismBar.XamlTap.dll` deve ficar no mesmo diretório desse Core.

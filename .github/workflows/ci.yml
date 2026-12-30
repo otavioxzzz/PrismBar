@@ -75,3 +75,16 @@ jobs:
 
       - name: Build app
         run: dotnet build src/PrismBar.App/PrismBar.App.csproj -c Release -p:Platform=x64 --nologo
+
+      - name: Verify executable name
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Path src/PrismBar.App/bin -Recurse -Filter 'PrismBar.exe' -File | Select-Object -First 1
+          if (-not $exe) {
+            throw 'PrismBar.exe was not produced by the build.'
+          }
+          $legacy = Get-ChildItem -Path src/PrismBar.App/bin -Recurse -Filter 'PrismBar.App.exe' -File
+          if ($legacy) {
+            throw 'Legacy PrismBar.App.exe should not be produced by the build.'
+          }
+          Write-Host "Verified executable: $($exe.FullName)"

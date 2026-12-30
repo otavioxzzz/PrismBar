@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using PrismBar.App.Services;
@@ -9,7 +11,9 @@ namespace PrismBar.App;
 
 /// <summary>
 /// Composition root for the single WinUI 3 app: settings bootstrap, native core,
-/// tray icon, and the hidden settings window. Shutdown always restores the taskbar.
+/// tray icon, and the on-demand settings window. Closing the settings window
+/// releases its visual tree and memory; clicking the tray icon recreates it.
+/// Shutdown always restores the taskbar.
 /// </summary>
 internal sealed class AppHost : IDisposable
 {
@@ -17,6 +21,7 @@ internal sealed class AppHost : IDisposable
     private readonly CoreClient _core = new();
     private MainWindow? _window;
     private MainViewModel? _viewModel;
+    private DispatcherQueue? _dispatcher;
     private TrayIcon? _tray;
     private bool _shutdown;
     private bool _processExitHooked;
@@ -57,12 +62,13 @@ internal sealed class AppHost : IDisposable
             initialState,
             engineError,
             _settingsService.SettingsPath);
-        _window = new MainWindow(_viewModel);
+        _dispatcher = DispatcherQueue.GetForCurrentThread()
+            ?? throw new InvalidOperationException("AppHost must be started on the UI thread.");
 
         try
         {
             _tray = new TrayIcon("PrismBar", Path.Combine(AppContext.BaseDirectory, "Assets", "PrismBar.ico"));
-            _tray.OpenRequested += (_, _) => _window?.ShowAndActivate();
+            _tray.OpenRequested += (_, _) => ShowOrCreateWindow();
             _tray.RestoreRequested += (_, _) =>
             {
                 if (_viewModel?.RestoreCommand.CanExecute(null) == true)
@@ -91,8 +97,9 @@ internal sealed class AppHost : IDisposable
             _viewModel.ShowNotice(startupNotice, startupFailed ? InfoBarSeverity.Error : InfoBarSeverity.Warning);
         }
 
-        // Always present the settings window on launch; closing it hides it to the tray.
-        _window.ShowAndActivate();
+        // Always present the settings window on launch; closing it releases the
+        // window while the tray keeps the app running, and the tray recreates it.
+        EnsureWindow().ShowAndActivate();
     }
 
     public void Dispose() => Shutdown();
@@ -111,14 +118,19 @@ internal sealed class AppHost : IDisposable
             _processExitHooked = false;
         }
 
-        try
-        {
-            _window?.ForceClose();
-        }
-        catch
-        {
-        }
+        var window = _window;
         _window = null;
+        if (window is not null)
+        {
+            window.Closed -= OnWindowClosed;
+            try
+            {
+                window.ForceClose();
+            }
+            catch
+            {
+            }
+        }
 
         try
         {
@@ -139,6 +151,94 @@ internal sealed class AppHost : IDisposable
         }
     }
 
+    private MainWindow EnsureWindow()
+    {
+        if (_window is not null)
+        {
+            return _window;
+        }
+
+        if (_viewModel is null)
+        {
+            throw new InvalidOperationException("The main view model is not initialized.");
+        }
+
+        var window = new MainWindow(_viewModel);
+        window.Closed += OnWindowClosed;
+        _window = window;
+        return window;
+    }
+
+    private void ShowOrCreateWindow()
+    {
+        if (_shutdown || _viewModel is null)
+        {
+            return;
+        }
+
+        try
+        {
+            EnsureWindow().ShowAndActivate();
+        }
+        catch (Exception ex)
+        {
+            _viewModel.ShowNotice(
+                $"Falha ao abrir a janela de configurações: {ex.Message}",
+                InfoBarSeverity.Error);
+        }
+    }
+
+    private void OnWindowClosed(object sender, WindowEventArgs args)
+    {
+        if (sender is MainWindow window)
+        {
+            window.Closed -= OnWindowClosed;
+            if (ReferenceEquals(_window, window))
+            {
+                _window = null;
+            }
+        }
+
+        if (_shutdown)
+        {
+            return;
+        }
+
+        // Defer collection until the native close call has unwound so the
+        // visual tree can be released safely.
+        if (_dispatcher is null || !_dispatcher.TryEnqueue(DispatcherQueuePriority.Low, ReleaseClosedWindowMemory))
+        {
+            ReleaseClosedWindowMemory();
+        }
+    }
+
+    private void ReleaseClosedWindowMemory()
+    {
+        if (_shutdown || _window is not null)
+        {
+            return;
+        }
+
+        try
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+        }
+        catch
+        {
+        }
+
+        try
+        {
+            // Trim the working set so the released visual tree is returned to the OS.
+            _ = SetProcessWorkingSetSize(GetCurrentProcess(), new IntPtr(-1), new IntPtr(-1));
+        }
+        catch
+        {
+        }
+    }
+
     private void Exit()
     {
         Shutdown();
@@ -149,4 +249,14 @@ internal sealed class AppHost : IDisposable
     {
         Shutdown();
     }
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr GetCurrentProcess();
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetProcessWorkingSetSize(
+        IntPtr hProcess,
+        IntPtr dwMinimumWorkingSetSize,
+        IntPtr dwMaximumWorkingSetSize);
 }

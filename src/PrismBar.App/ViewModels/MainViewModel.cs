@@ -543,7 +543,7 @@ public sealed partial class MainViewModel : ObservableObject
             new ModeOption(
                 PrismModeIds.LiquidGlassLight,
                 "Liquid Glass (Claro)",
-                "Vidro óptico cristalino no estilo iOS 26: cápsula flutuante com tinta clara de baixa opacidade (até 18%) e alta luminosidade (até 90%), escalando a partir de 0%, além de borda especular diagonal em gradiente.",
+                "Vidro óptico cristalino espesso no estilo iOS 26: cápsula flutuante com tinta clara perolada de baixa opacidade (até 10%) e luminosidade moderada (até 36%), escalando a partir de 0%, para deixar as cores do wallpaper visíveis. Borda refrativa diagonal de 5 paradas (1.75 px), reflexo superior interno curvo e elevação com ThemeShadow.",
                 wallpaper,
                 LiquidGlassPreview.CreateFillBrush(PrismModeIds.LiquidGlassLight, 0.65),
                 SelectMode)
@@ -553,12 +553,12 @@ public sealed partial class MainViewModel : ObservableObject
                 PreviewTaskbarAlignment = HorizontalAlignment.Center,
                 PreviewTaskbarCornerRadius = new CornerRadius(7),
                 PreviewTaskbarBorder = LiquidGlassPreview.CreateSpecularBrush(PrismModeIds.LiquidGlassLight),
-                PreviewTaskbarBorderThickness = new Thickness(1),
+                PreviewTaskbarBorderThickness = new Thickness(LiquidGlassPreview.SpecularStrokeThickness),
             },
             new ModeOption(
                 PrismModeIds.LiquidGlassDark,
                 "Liquid Glass (Escuro)",
-                "Obsidiana translúcida no estilo iOS 26: cápsula flutuante com tinta escura de baixa opacidade (até 32%) e alta luminosidade (até 72%), escalando a partir de 0%, além de borda especular diagonal em gradiente.",
+                "Vidro fumê profundo no estilo iOS 26: cápsula flutuante com tinta obsidiana (até 38%) e luminosidade moderada (até 26%), escalando a partir de 0%, com alto contraste especular. Borda refrativa diagonal de 5 paradas (1.75 px), reflexo superior interno curvo e elevação com ThemeShadow.",
                 wallpaper,
                 LiquidGlassPreview.CreateFillBrush(PrismModeIds.LiquidGlassDark, 0.65),
                 SelectMode)
@@ -568,7 +568,7 @@ public sealed partial class MainViewModel : ObservableObject
                 PreviewTaskbarAlignment = HorizontalAlignment.Center,
                 PreviewTaskbarCornerRadius = new CornerRadius(7),
                 PreviewTaskbarBorder = LiquidGlassPreview.CreateSpecularBrush(PrismModeIds.LiquidGlassDark),
-                PreviewTaskbarBorderThickness = new Thickness(1),
+                PreviewTaskbarBorderThickness = new Thickness(LiquidGlassPreview.SpecularStrokeThickness),
             },
         ];
     }

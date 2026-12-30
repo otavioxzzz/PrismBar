@@ -133,14 +133,19 @@ public sealed class JsonSchemaTests
             Assert.Contains("0% = desfoque puro", description, StringComparison.Ordinal);
             Assert.Contains("RadiusX = RadiusY = Height / 2", description, StringComparison.Ordinal);
             Assert.Contains("LinearGradientBrush diagonal no Stroke", description, StringComparison.Ordinal);
+            Assert.Contains("StrokeThickness 1.75", description, StringComparison.Ordinal);
+            Assert.Contains("5 paradas", description, StringComparison.Ordinal);
+            Assert.Contains("ThemeShadow", description, StringComparison.Ordinal);
+            Assert.Contains("Translation(0, 0, 16)", description, StringComparison.Ordinal);
+            Assert.Contains("BackgroundStroke", description, StringComparison.Ordinal);
             Assert.Contains("TaskListButton", description, StringComparison.Ordinal);
             Assert.Contains("150ms ease-out", description, StringComparison.Ordinal);
         }
 
-        Assert.Contains("TintOpacity 0.00 a 0.18", lightDescription, StringComparison.Ordinal);
-        Assert.Contains("TintLuminosityOpacity 0.00 a 0.90", lightDescription, StringComparison.Ordinal);
-        Assert.Contains("TintOpacity 0.00 a 0.32", darkDescription, StringComparison.Ordinal);
-        Assert.Contains("TintLuminosityOpacity 0.00 a 0.72", darkDescription, StringComparison.Ordinal);
+        Assert.Contains("TintOpacity 0.00 a 0.10", lightDescription, StringComparison.Ordinal);
+        Assert.Contains("TintLuminosityOpacity 0.00 a 0.36", lightDescription, StringComparison.Ordinal);
+        Assert.Contains("TintOpacity 0.00 a 0.38", darkDescription, StringComparison.Ordinal);
+        Assert.Contains("TintLuminosityOpacity 0.00 a 0.26", darkDescription, StringComparison.Ordinal);
     }
 
     [Fact]

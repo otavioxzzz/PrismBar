@@ -108,8 +108,8 @@ if (-not $SkipManaged) {
 }
 
 $requiredPublishedFiles = @(
-    'PrismBar.App.exe',
-    'PrismBar.App.pri',
+    'PrismBar.exe',
+    'PrismBar.pri',
     'PrismBar.Core.dll',
     'PrismBar.XamlTap.dll',
     'Assets\PrismBar.ico'
@@ -119,7 +119,7 @@ if (-not $SkipManaged) {
     foreach ($relativePath in $requiredPublishedFiles) {
         $fullPath = Join-Path $publishDirectory $relativePath
         if (-not (Test-Path -LiteralPath $fullPath)) {
-            throw "Publish output is incomplete: missing '$fullPath'. WinUI apps require PrismBar.App.pri (EnableMsixTooling) and the bundled assets."
+            throw "Publish output is incomplete: missing '$fullPath'. WinUI apps require PrismBar.pri (EnableMsixTooling) and the bundled assets."
         }
     }
 }

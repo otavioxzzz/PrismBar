@@ -15,7 +15,6 @@ public sealed partial class MainWindow : Window
     private const int MinimumHeight = 600;
 
     private readonly List<string> _history = [];
-    private bool _allowClose;
     private bool _suppressNavigation;
     private string? _currentPageTag;
 
@@ -26,7 +25,6 @@ public sealed partial class MainWindow : Window
 
         Title = "PrismBar — Configurações";
         ConfigureWindow();
-        AppWindow.Closing += OnAppWindowClosing;
 
         var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "PrismBar.ico");
         if (File.Exists(iconPath))
@@ -57,7 +55,6 @@ public sealed partial class MainWindow : Window
 
     public void ForceClose()
     {
-        _allowClose = true;
         Close();
     }
 
@@ -166,16 +163,4 @@ public sealed partial class MainWindow : Window
     };
 
     private void UpdateBackButton() => BackButton.IsEnabled = _history.Count > 0;
-
-    private void OnAppWindowClosing(AppWindow sender, AppWindowClosingEventArgs args)
-    {
-        if (_allowClose)
-        {
-            return;
-        }
-
-        // Closing the settings window only hides it; PrismBar keeps running in the tray.
-        args.Cancel = true;
-        AppWindow.Hide();
-    }
 }

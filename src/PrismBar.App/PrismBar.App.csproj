@@ -4,10 +4,10 @@
     <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
     <RootNamespace>PrismBar.App</RootNamespace>
-    <AssemblyName>PrismBar.App</AssemblyName>
+    <AssemblyName>PrismBar</AssemblyName>
     <Version>0.1.0</Version>
     <UseWinUI>true</UseWinUI>
-    <!-- Required for WinUI single-project publish tooling: builds and publishes PrismBar.App.pri
+    <!-- Required for WinUI single-project publish tooling: builds and publishes PrismBar.pri
          (and the XAML resources needed by Application.LoadComponent). The app remains unpackaged
          because WindowsPackageType is None and WindowsAppSDKSelfContained bundles the runtime. -->
     <EnableMsixTooling>true</EnableMsixTooling>

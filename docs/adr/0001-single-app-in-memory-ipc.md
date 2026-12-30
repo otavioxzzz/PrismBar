@@ -18,7 +18,7 @@ A estrutura legada baseada em um `Launcher` separado e configuração em `.ini` 
 
 ## Decisão
 
-1. **Um único executável de UI:** `PrismBar.App` (WinUI 3 / .NET 8) hospeda bandeja e configurações.
+1. **Um único executável de UI:** `PrismBar.exe` (projeto `PrismBar.App`, WinUI 3 / .NET 8) hospeda bandeja e configurações.
 2. **Core nativo em processo:** `PrismBar.Core.dll` (C++20) é carregado pelo App e exposto por uma C ABI mínima.
 3. **IPC em memória:** a comunicação usa envelopes JSON tipados (`prismbar.ipc/1`) despachados sincronamente por um `InMemoryIpcBus`; não há arquivos de troca, sockets, pipes ou polling.
 4. **Configuração tipada:** `settings.json` é o único estado persistido, validado contra JSON Schema dos dois lados e gravado atomicamente apenas pelo Core após aplicação bem-sucedida.

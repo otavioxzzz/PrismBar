@@ -18,6 +18,9 @@ public partial class App : Application
         try
         {
             InitializeComponent();
+            // The tray icon keeps the process alive; closing the settings window
+            // must not stop the dispatcher loop so it can be recreated on demand.
+            DispatcherShutdownMode = DispatcherShutdownMode.OnExplicitShutdown;
         }
         catch (Exception ex)
         {

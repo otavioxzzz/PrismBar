@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Numerics;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -16,7 +17,6 @@ public sealed partial class AppearancePage : Page
     private const double BlurTintLuminosityOpacityScale = 0.55;
     private const double AcrylicTintOpacityScale = 0.45;
     private const double AcrylicTintLuminosityOpacityScale = 0.18;
-    private const double LiquidGlassSpecularStrokeThickness = 1.5;
     private const double LiquidGlassCapsuleRadius = 22.0;
     private const byte AcrylicStrokeAlpha = 0x24;
 
@@ -28,6 +28,7 @@ public sealed partial class AppearancePage : Page
     {
         InitializeComponent();
         NavigationCacheMode = NavigationCacheMode.Required;
+        Unloaded += OnPageUnloaded;
     }
 
     public MainViewModel ViewModel { get; private set; } = null!;
@@ -43,6 +44,14 @@ public sealed partial class AppearancePage : Page
         Bindings.Update();
     }
 
+    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    {
+        base.OnNavigatedFrom(e);
+        DetachViewModel();
+    }
+
+    private void OnPageUnloaded(object sender, RoutedEventArgs e) => DetachViewModel();
+
     private void AttachViewModel(MainViewModel viewModel)
     {
         if (ReferenceEquals(_subscribedViewModel, viewModel))
@@ -51,14 +60,21 @@ public sealed partial class AppearancePage : Page
             return;
         }
 
-        if (_subscribedViewModel is not null)
-        {
-            _subscribedViewModel.PropertyChanged -= OnViewModelPropertyChanged;
-        }
-
+        DetachViewModel();
         _subscribedViewModel = viewModel;
         _subscribedViewModel.PropertyChanged += OnViewModelPropertyChanged;
         UpdatePreview();
+    }
+
+    private void DetachViewModel()
+    {
+        if (_subscribedViewModel is null)
+        {
+            return;
+        }
+
+        _subscribedViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        _subscribedViewModel = null;
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -93,11 +109,18 @@ public sealed partial class AppearancePage : Page
 
             PreviewCapsule.Background = LiquidGlassPreview.CreateFillBrush(mode, opacity);
             PreviewCapsule.BorderBrush = LiquidGlassPreview.CreateSpecularBrush(mode);
-            PreviewCapsule.BorderThickness = new Thickness(LiquidGlassSpecularStrokeThickness);
+            PreviewCapsule.BorderThickness = new Thickness(LiquidGlassPreview.SpecularStrokeThickness);
             PreviewCapsule.CornerRadius = new CornerRadius(LiquidGlassCapsuleRadius);
+            PreviewCapsuleGloss.Background = LiquidGlassPreview.CreateTopGlossBrush(mode, opacity);
+            PreviewCapsuleGloss.CornerRadius = new CornerRadius(LiquidGlassCapsuleRadius);
+            PreviewCapsule.Shadow = new ThemeShadow();
+            PreviewCapsule.Translation = new Vector3(0.0f, 0.0f, (float)LiquidGlassPreview.ElevationZ);
             return;
         }
 
+        PreviewCapsuleGloss.Background = new SolidColorBrush(TransparentColor);
+        PreviewCapsule.Shadow = null;
+        PreviewCapsule.Translation = Vector3.Zero;
         PreviewTaskbarBar.Background = CreateTaskbarBrush(mode, tint, opacity);
         PreviewTaskbarBar.BorderBrush = mode switch
         {

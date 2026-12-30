@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <vector>
 
+#include <winrt/Windows.Foundation.Numerics.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.UI.Xaml.h>
 #include <winrt/Windows.UI.Xaml.Media.h>
@@ -23,9 +24,14 @@ inline constexpr UINT kLiquidGlassAnimationTimerMs = 15u;
 ///
 /// Responsibilities:
 ///  - Material: AcrylicBrush(BackgroundSource::Backdrop) with low tint opacity
-///    and high luminosity, scaled from zero by the opacity slider.
-///  - Specular rim: diagonal LinearGradientBrush applied to the shape Stroke
-///    with bright top-left/bottom-right corners and a soft middle.
+///    and moderate luminosity so wallpaper colors refract through thick glass,
+///    scaled from zero by the opacity slider.
+///  - Refractive rim: 1.75 px diagonal LinearGradientBrush with 5 stops applied
+///    to the shape Stroke: intense top-left peak, soft intermediate reflection,
+///    transparent center and luminous bottom-right counter-reflection.
+///  - Inner gloss and elevation: curved top inner gloss rendered on
+///    BackgroundStroke aligned exactly to the capsule, plus ThemeShadow with
+///    Translation(0, 0, 16) on BackgroundFill for a suspended-crystal look.
 ///  - Floating capsule: RadiusX = RadiusY = Height / 2, small vertical margin
 ///    and width measured from the visible taskbar buttons inside the main
 ///    TaskbarFrame (TaskListButton plus Start/Search/TaskView, left of the
@@ -33,9 +39,9 @@ inline constexpr UINT kLiquidGlassAnimationTimerMs = 15u;
 ///    curve when apps open or close.
 ///
 /// Every WinRT/XAML access is wrapped in try/catch. Before the first change to
-/// a shape, its original local Fill/Stroke/StrokeThickness/Width/Height/Margin/
-/// alignments/RadiusX/RadiusY values are captured and restored exactly by
-/// restore_all() or forget_shape().
+/// a shape, its original local Fill/Stroke/StrokeThickness/Shadow/Translation/
+/// Width/Height/Margin/alignments/RadiusX/RadiusY values are captured and
+/// restored exactly by restore_all() or forget_shape().
 class LiquidGlassRenderer {
 public:
     LiquidGlassRenderer() = default;
@@ -83,6 +89,8 @@ private:
         winrt::Windows::Foundation::IInspectable savedFill{nullptr};
         winrt::Windows::Foundation::IInspectable savedStroke{nullptr};
         winrt::Windows::Foundation::IInspectable savedStrokeThickness{nullptr};
+        winrt::Windows::Foundation::IInspectable savedShadow{nullptr};
+        winrt::Windows::Foundation::Numerics::float3 savedTranslation{0.0f, 0.0f, 0.0f};
         winrt::Windows::Foundation::IInspectable savedWidth{nullptr};
         winrt::Windows::Foundation::IInspectable savedHeight{nullptr};
         winrt::Windows::Foundation::IInspectable savedMargin{nullptr};

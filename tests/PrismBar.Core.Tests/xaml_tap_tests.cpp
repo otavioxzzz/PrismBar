@@ -154,7 +154,7 @@ TEST_CASE("Fallback alpha follows effective tint opacity") {
     REQUIRE(ComputeFallbackAlpha(FillMode::Clear, 0.90) == 0);
 }
 
-TEST_CASE("Liquid Glass optical recipes scale from zero with low tint opacity and high luminosity") {
+TEST_CASE("Liquid Glass optical recipes scale from zero with refractive tint and moderate luminosity") {
     REQUIRE(IsLiquidGlassMode(FillMode::LiquidGlassLight));
     REQUIRE(IsLiquidGlassMode(FillMode::LiquidGlassDark));
     REQUIRE_FALSE(IsLiquidGlassMode(FillMode::Default));
@@ -165,6 +165,9 @@ TEST_CASE("Liquid Glass optical recipes scale from zero with low tint opacity an
     REQUIRE(LiquidGlassTintRgb(FillMode::LiquidGlassLight) == kLiquidGlassLightTintRgb);
     REQUIRE(LiquidGlassTintRgb(FillMode::LiquidGlassDark) == kLiquidGlassDarkTintRgb);
     REQUIRE(LiquidGlassTintRgb(FillMode::Acrylic) == 0u);
+
+    REQUIRE(kLiquidGlassSpecularStrokeThickness == 1.75);
+    REQUIRE(kLiquidGlassElevationZ == 16.0);
 
     for (const FillMode mode : {FillMode::LiquidGlassLight, FillMode::LiquidGlassDark}) {
         const OpticalRecipe atZero = ComputeOpticalRecipe(mode, 0.0);
@@ -183,47 +186,84 @@ TEST_CASE("Liquid Glass optical recipes scale from zero with low tint opacity an
     }
 
     const OpticalRecipe lightMid = ComputeOpticalRecipe(FillMode::LiquidGlassLight, 0.5);
-    REQUIRE(std::abs(lightMid.tintOpacity - 0.09) <= 1e-9);
-    REQUIRE(std::abs(lightMid.tintLuminosityOpacity - 0.45) <= 1e-9);
+    REQUIRE(std::abs(lightMid.tintOpacity - 0.05) <= 1e-9);
+    REQUIRE(std::abs(lightMid.tintLuminosityOpacity - 0.18) <= 1e-9);
     REQUIRE(lightMid.usesStroke);
 
     const OpticalRecipe lightFull = ComputeOpticalRecipe(FillMode::LiquidGlassLight, 1.0);
-    REQUIRE(std::abs(lightFull.tintOpacity - 0.18) <= 1e-9);
-    REQUIRE(std::abs(lightFull.tintLuminosityOpacity - 0.90) <= 1e-9);
+    REQUIRE(std::abs(lightFull.tintOpacity - 0.10) <= 1e-9);
+    REQUIRE(std::abs(lightFull.tintLuminosityOpacity - 0.36) <= 1e-9);
     REQUIRE(lightFull.usesStroke);
 
     const OpticalRecipe darkMid = ComputeOpticalRecipe(FillMode::LiquidGlassDark, 0.5);
-    REQUIRE(std::abs(darkMid.tintOpacity - 0.16) <= 1e-9);
-    REQUIRE(std::abs(darkMid.tintLuminosityOpacity - 0.36) <= 1e-9);
+    REQUIRE(std::abs(darkMid.tintOpacity - 0.19) <= 1e-9);
+    REQUIRE(std::abs(darkMid.tintLuminosityOpacity - 0.13) <= 1e-9);
     REQUIRE(darkMid.usesStroke);
 
     const OpticalRecipe darkFull = ComputeOpticalRecipe(FillMode::LiquidGlassDark, 4.0);
-    REQUIRE(std::abs(darkFull.tintOpacity - 0.32) <= 1e-9);
-    REQUIRE(std::abs(darkFull.tintLuminosityOpacity - 0.72) <= 1e-9);
+    REQUIRE(std::abs(darkFull.tintOpacity - 0.38) <= 1e-9);
+    REQUIRE(std::abs(darkFull.tintLuminosityOpacity - 0.26) <= 1e-9);
     REQUIRE(darkFull.usesStroke);
 
-    REQUIRE(ComputeFallbackAlpha(FillMode::LiquidGlassLight, lightFull.tintOpacity) == 46);
-    REQUIRE(ComputeFallbackAlpha(FillMode::LiquidGlassDark, darkFull.tintOpacity) == 82);
+    REQUIRE(ComputeFallbackAlpha(FillMode::LiquidGlassLight, lightFull.tintOpacity) == 26);
+    REQUIRE(ComputeFallbackAlpha(FillMode::LiquidGlassDark, darkFull.tintOpacity) == 97);
 }
 
-TEST_CASE("Liquid Glass specular rim peaks at opposite corners and is soft in the middle") {
+TEST_CASE("Liquid Glass refractive rim has five high-contrast stops with a transparent center") {
+    REQUIRE(kLiquidGlassSpecularStopCount == 5);
+
     for (const FillMode mode : {FillMode::LiquidGlassLight, FillMode::LiquidGlassDark}) {
         const std::uint8_t topLeft = LiquidGlassSpecularAlpha(mode, 0.0);
-        const std::uint8_t middle = LiquidGlassSpecularAlpha(mode, 0.5);
+        const std::uint8_t upperMid = LiquidGlassSpecularAlpha(mode, 0.25);
+        const std::uint8_t center = LiquidGlassSpecularAlpha(mode, 0.5);
+        const std::uint8_t lowerMid = LiquidGlassSpecularAlpha(mode, 0.75);
         const std::uint8_t bottomRight = LiquidGlassSpecularAlpha(mode, 1.0);
 
-        REQUIRE(topLeft > middle);
-        REQUIRE(bottomRight > middle);
+        REQUIRE(topLeft > upperMid);
+        REQUIRE(upperMid > center);
+        REQUIRE(center == 0);
+        REQUIRE(lowerMid > center);
+        REQUIRE(bottomRight > lowerMid);
         REQUIRE(topLeft > bottomRight);
         REQUIRE(LiquidGlassSpecularAlpha(mode, -1.0) == topLeft);
         REQUIRE(LiquidGlassSpecularAlpha(mode, 2.0) == bottomRight);
     }
 
-    REQUIRE(LiquidGlassSpecularAlpha(FillMode::LiquidGlassLight, 0.0) > LiquidGlassSpecularAlpha(FillMode::LiquidGlassDark, 0.0));
-    REQUIRE(LiquidGlassSpecularAlpha(FillMode::LiquidGlassLight, 0.5) > LiquidGlassSpecularAlpha(FillMode::LiquidGlassDark, 0.5));
-    REQUIRE(LiquidGlassSpecularAlpha(FillMode::LiquidGlassLight, 1.0) > LiquidGlassSpecularAlpha(FillMode::LiquidGlassDark, 1.0));
+    REQUIRE(LiquidGlassSpecularAlpha(FillMode::LiquidGlassLight, 0.0) >
+            LiquidGlassSpecularAlpha(FillMode::LiquidGlassDark, 0.0));
+    REQUIRE(LiquidGlassSpecularAlpha(FillMode::LiquidGlassLight, 0.25) >
+            LiquidGlassSpecularAlpha(FillMode::LiquidGlassDark, 0.25));
+    REQUIRE(LiquidGlassSpecularAlpha(FillMode::LiquidGlassLight, 0.5) ==
+            LiquidGlassSpecularAlpha(FillMode::LiquidGlassDark, 0.5));
+    REQUIRE(LiquidGlassSpecularAlpha(FillMode::LiquidGlassLight, 0.75) >
+            LiquidGlassSpecularAlpha(FillMode::LiquidGlassDark, 0.75));
+    REQUIRE(LiquidGlassSpecularAlpha(FillMode::LiquidGlassLight, 1.0) >
+            LiquidGlassSpecularAlpha(FillMode::LiquidGlassDark, 1.0));
     REQUIRE(LiquidGlassSpecularAlpha(FillMode::Acrylic, 0.0) == 0);
     REQUIRE(LiquidGlassSpecularAlpha(FillMode::Default, 0.5) == 0);
+}
+
+TEST_CASE("Liquid Glass top inner gloss fades from a bright top edge to transparent") {
+    for (const FillMode mode : {FillMode::LiquidGlassLight, FillMode::LiquidGlassDark}) {
+        const double top = LiquidGlassTopGlossAlpha(mode, 0.0);
+        const double upper = LiquidGlassTopGlossAlpha(mode, 0.30);
+        const double lower = LiquidGlassTopGlossAlpha(mode, 0.58);
+        const double bottom = LiquidGlassTopGlossAlpha(mode, 1.0);
+
+        REQUIRE(top > upper);
+        REQUIRE(upper > lower);
+        REQUIRE(lower == 0.0);
+        REQUIRE(bottom == 0.0);
+        REQUIRE(LiquidGlassTopGlossAlpha(mode, -1.0) == top);
+        REQUIRE(LiquidGlassTopGlossAlpha(mode, 2.0) == bottom);
+    }
+
+    REQUIRE(LiquidGlassTopGlossAlpha(FillMode::LiquidGlassLight, 0.0) >
+            LiquidGlassTopGlossAlpha(FillMode::LiquidGlassDark, 0.0));
+    REQUIRE(LiquidGlassTopGlossAlpha(FillMode::LiquidGlassLight, 0.30) >
+            LiquidGlassTopGlossAlpha(FillMode::LiquidGlassDark, 0.30));
+    REQUIRE(LiquidGlassTopGlossAlpha(FillMode::Acrylic, 0.0) == 0.0);
+    REQUIRE(LiquidGlassTopGlossAlpha(FillMode::Default, 0.0) == 0.0);
 }
 
 TEST_CASE("Capsule layout hugs measured icons with 12px padding, floating margin and half-height radius") {
