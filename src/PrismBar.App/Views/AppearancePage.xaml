@@ -154,39 +154,39 @@
               VerticalAlignment="Bottom"
               BorderThickness="0,1,0,0">
               <Grid>
-                <!--  Floating capsule: wraps the app buttons and gets the Liquid Glass material + diagonal specular border  -->
-                <Border
+                <!--  Floating capsule: outer specular shell, inner bevel, active pill and app icons as siblings so each layer has exact geometry  -->
+                <Grid
                   x:Name="PreviewCapsule"
                   Height="44"
-                  Padding="0"
                   HorizontalAlignment="Center"
-                  VerticalAlignment="Center"
-                  Background="Transparent"
-                  BorderThickness="0"
-                  CornerRadius="22">
-                  <Grid>
-                    <!--  Inner bevel nested 1.8 px inside the outer specular capsule  -->
-                    <Border
-                      x:Name="PreviewCapsuleBevel"
-                      Margin="1.8"
-                      Background="Transparent"
-                      BorderThickness="0"
-                      CornerRadius="20.2"
-                      IsHitTestVisible="False" />
-                    <!--  Inner glass pill highlighting the active icon  -->
-                    <Border
-                      x:Name="PreviewActivePill"
-                      Width="46"
-                      Height="38"
-                      Margin="11,0,0,0"
-                      HorizontalAlignment="Left"
-                      VerticalAlignment="Center"
-                      Background="Transparent"
-                      BorderThickness="0"
-                      CornerRadius="19"
-                      IsHitTestVisible="False"
-                      Visibility="Collapsed" />
-                    <StackPanel
+                  VerticalAlignment="Center">
+                  <Border
+                    x:Name="PreviewCapsuleOuter"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    CornerRadius="22" />
+                  <!--  Inner bevel nested 1.8 px inside the outer specular capsule  -->
+                  <Border
+                    x:Name="PreviewCapsuleBevel"
+                    Margin="1.8"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    CornerRadius="20.2"
+                    IsHitTestVisible="False" />
+                  <!--  Inner glass pill highlighting the active icon  -->
+                  <Border
+                    x:Name="PreviewActivePill"
+                    Width="46"
+                    Height="38"
+                    Margin="11,0,0,0"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Center"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    CornerRadius="19"
+                    IsHitTestVisible="False"
+                    Visibility="Collapsed" />
+                  <StackPanel
                       Margin="14,0"
                       Orientation="Horizontal"
                       HorizontalAlignment="Center"
@@ -257,8 +257,7 @@
                         VerticalAlignment="Center" />
                     </Grid>
                     </StackPanel>
-                  </Grid>
-                </Border>
+                </Grid>
 
                 <StackPanel
                   Orientation="Horizontal"
@@ -351,15 +350,36 @@
                       VerticalAlignment="Top"
                       Background="{x:Bind PreviewBackground}"
                       CornerRadius="6">
-                      <Border
+                      <Grid
                         Height="{x:Bind PreviewTaskbarHeight}"
                         Margin="{x:Bind PreviewTaskbarMargin}"
                         HorizontalAlignment="{x:Bind PreviewTaskbarAlignment}"
-                        VerticalAlignment="Bottom"
-                        Background="{x:Bind PreviewTaskbar}"
-                        BorderBrush="{x:Bind PreviewTaskbarBorder}"
-                        BorderThickness="{x:Bind PreviewTaskbarBorderThickness}"
-                        CornerRadius="{x:Bind PreviewTaskbarCornerRadius}" />
+                        VerticalAlignment="Bottom">
+                        <Border
+                          Background="{x:Bind PreviewTaskbar}"
+                          BorderBrush="{x:Bind PreviewTaskbarBorder}"
+                          BorderThickness="{x:Bind PreviewTaskbarBorderThickness}"
+                          CornerRadius="{x:Bind PreviewTaskbarCornerRadius}" />
+                        <Border
+                          Margin="{x:Bind PreviewTaskbarBevelMargin}"
+                          Background="{x:Bind PreviewTaskbarBevel}"
+                          BorderBrush="{x:Bind PreviewTaskbarBevelBorder}"
+                          BorderThickness="{x:Bind PreviewTaskbarBevelThickness}"
+                          CornerRadius="{x:Bind PreviewTaskbarBevelCornerRadius}"
+                          IsHitTestVisible="False" />
+                        <Border
+                          Width="12"
+                          Height="8"
+                          Margin="4,0,0,0"
+                          HorizontalAlignment="Left"
+                          VerticalAlignment="Center"
+                          Background="{x:Bind PreviewTaskbarPill}"
+                          BorderBrush="{x:Bind PreviewTaskbarPillBorder}"
+                          BorderThickness="{x:Bind PreviewTaskbarPillBorderThickness}"
+                          CornerRadius="4"
+                          IsHitTestVisible="False"
+                          Visibility="{x:Bind PreviewTaskbarPillVisibility}" />
+                      </Grid>
                     </Border>
                     <StackPanel Grid.Column="1" Spacing="1">
                       <TextBlock

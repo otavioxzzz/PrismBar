@@ -46,6 +46,24 @@ public sealed partial class ModeOption : ObservableObject
 
     public Thickness PreviewTaskbarBorderThickness { get; init; } = new(0);
 
+    public Brush PreviewTaskbarBevel { get; init; } = new SolidColorBrush(ColorHex.FromArgb(0, 0, 0, 0));
+
+    public Brush PreviewTaskbarBevelBorder { get; init; } = new SolidColorBrush(ColorHex.FromArgb(0, 0, 0, 0));
+
+    public Thickness PreviewTaskbarBevelMargin { get; init; } = new(0);
+
+    public Thickness PreviewTaskbarBevelThickness { get; init; } = new(0);
+
+    public CornerRadius PreviewTaskbarBevelCornerRadius { get; init; } = new(0);
+
+    public Brush PreviewTaskbarPill { get; init; } = new SolidColorBrush(ColorHex.FromArgb(0, 0, 0, 0));
+
+    public Brush PreviewTaskbarPillBorder { get; init; } = new SolidColorBrush(ColorHex.FromArgb(0, 0, 0, 0));
+
+    public Thickness PreviewTaskbarPillBorderThickness { get; init; } = new(0);
+
+    public Visibility PreviewTaskbarPillVisibility { get; init; } = Visibility.Collapsed;
+
     public IRelayCommand SelectCommand { get; }
 
     [ObservableProperty]

@@ -107,10 +107,10 @@ public sealed partial class AppearancePage : Page
             PreviewTaskbarBar.Background = new SolidColorBrush(TransparentColor);
             PreviewTaskbarBar.BorderBrush = new SolidColorBrush(TransparentColor);
 
-            PreviewCapsule.Background = LiquidGlassPreview.CreateFillBrush(mode, opacity);
-            PreviewCapsule.BorderBrush = LiquidGlassPreview.CreateSpecularBrush(mode);
-            PreviewCapsule.BorderThickness = new Thickness(LiquidGlassPreview.SpecularStrokeThickness);
-            PreviewCapsule.CornerRadius = new CornerRadius(LiquidGlassCapsuleRadius);
+            PreviewCapsuleOuter.Background = LiquidGlassPreview.CreateFillBrush(mode, opacity);
+            PreviewCapsuleOuter.BorderBrush = LiquidGlassPreview.CreateSpecularBrush(mode);
+            PreviewCapsuleOuter.BorderThickness = new Thickness(LiquidGlassPreview.SpecularStrokeThickness);
+            PreviewCapsuleOuter.CornerRadius = new CornerRadius(LiquidGlassCapsuleRadius);
 
             // Inner bevel: Width/Height - 3.6, Margin +1.8 px, radius (Height - 3.6) / 2.
             PreviewCapsuleBevel.Background = LiquidGlassPreview.CreateInnerBevelFillBrush();
@@ -126,8 +126,8 @@ public sealed partial class AppearancePage : Page
             PreviewActivePill.CornerRadius = new CornerRadius(PreviewActivePill.Height / 2.0);
             PreviewActivePill.Visibility = Visibility.Visible;
 
-            PreviewCapsule.Shadow = new ThemeShadow();
-            PreviewCapsule.Translation = new Vector3(0.0f, 0.0f, (float)LiquidGlassPreview.ElevationZ);
+            PreviewCapsuleOuter.Shadow = new ThemeShadow();
+            PreviewCapsuleOuter.Translation = new Vector3(0.0f, 0.0f, (float)LiquidGlassPreview.ElevationZ);
             return;
         }
 
@@ -140,8 +140,8 @@ public sealed partial class AppearancePage : Page
         PreviewActivePill.BorderBrush = new SolidColorBrush(TransparentColor);
         PreviewActivePill.BorderThickness = new Thickness(0);
         PreviewActivePill.Visibility = Visibility.Collapsed;
-        PreviewCapsule.Shadow = null;
-        PreviewCapsule.Translation = Vector3.Zero;
+        PreviewCapsuleOuter.Shadow = null;
+        PreviewCapsuleOuter.Translation = Vector3.Zero;
         PreviewTaskbarBar.Background = CreateTaskbarBrush(mode, tint, opacity);
         PreviewTaskbarBar.BorderBrush = mode switch
         {
@@ -152,10 +152,10 @@ public sealed partial class AppearancePage : Page
             _ => new SolidColorBrush(TransparentColor),
         };
 
-        PreviewCapsule.Background = new SolidColorBrush(TransparentColor);
-        PreviewCapsule.BorderBrush = new SolidColorBrush(TransparentColor);
-        PreviewCapsule.BorderThickness = new Thickness(0);
-        PreviewCapsule.CornerRadius = new CornerRadius(0);
+        PreviewCapsuleOuter.Background = new SolidColorBrush(TransparentColor);
+        PreviewCapsuleOuter.BorderBrush = new SolidColorBrush(TransparentColor);
+        PreviewCapsuleOuter.BorderThickness = new Thickness(0);
+        PreviewCapsuleOuter.CornerRadius = new CornerRadius(0);
     }
 
     private static Brush CreateTaskbarBrush(string mode, Color tint, double opacity)

@@ -632,7 +632,7 @@ bool LiquidGlassRenderer::ensure_pill(wuxs::Shape const& reference) noexcept {
         // Attach to the same Panel as the capsule, right after the last tracked
         // background shape so the pill sits above the glass body and its inner
         // bevel. Explicit insertion index only; never Append into Explorer's
-        // panels (index 0 is the fail-closed fallback behind the body).
+        // panels, and fail closed when no tracked anchor is found.
         const auto children = panel.Children();
         uint32_t insertIndex = 0;
         bool foundAnchor = false;
@@ -648,12 +648,15 @@ bool LiquidGlassRenderer::ensure_pill(wuxs::Shape const& reference) noexcept {
                 }
             }
         }
-        const wux::UIElement pillElement = pill;
-        if (foundAnchor && insertIndex <= children.Size()) {
-            children.InsertAt(insertIndex, pillElement);
-        } else {
-            children.InsertAt(0, pillElement);
+        if (!foundAnchor || insertIndex > children.Size()) {
+            // Fail closed: without a known background shape to anchor the
+            // z-order, do not inject elements into Explorer's panel. The
+            // double-bevel capsule remains intact.
+            remove_pill();
+            return false;
         }
+        const wux::UIElement pillElement = pill;
+        children.InsertAt(insertIndex, pillElement);
 
         pill_ = pill;
         pillParent_ = winrt::make_weak(panel);
