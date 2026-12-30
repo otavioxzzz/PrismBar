@@ -33,7 +33,7 @@ std::filesystem::path make_temp_dir(const std::wstring& suffix) {
 }
 
 constexpr const char* kDefaultSettingsJson = R"json({
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "activeMode": "default",
   "taskbar": {
     "monitorScope": "all",
@@ -69,7 +69,7 @@ TEST_CASE("default contract JSON parses into typed settings", "[settings]") {
     REQUIRE(parsed.ok());
 
     const PrismSettings& settings = parsed.value();
-    REQUIRE(settings.schemaVersion == 1);
+    REQUIRE(settings.schemaVersion == 2);
     REQUIRE(settings.activeMode == L"default");
     REQUIRE(settings.taskbar.monitorScope == L"all");
     REQUIRE(settings.taskbar.tintColor == L"#202020");
@@ -78,6 +78,36 @@ TEST_CASE("default contract JSON parses into typed settings", "[settings]") {
     REQUIRE(settings.behavior.applyOnStartup);
     REQUIRE(settings.behavior.restoreOnExit);
     REQUIRE(settings.behavior.followExplorerRestarts);
+}
+
+TEST_CASE("schemaVersion 1 documents migrate old mode identifiers explicitly", "[settings]") {
+    SECTION("transparent becomes clear") {
+        auto parsed = parse_settings_json(R"json({
+          "schemaVersion": 1,
+          "activeMode": "transparent",
+          "taskbar": {"monitorScope":"primary","tintColor":"#A1B2C3","tintOpacity":0.42,"blurRadius":18.5},
+          "behavior": {"applyOnStartup":false,"restoreOnExit":true,"followExplorerRestarts":true}
+        })json");
+        REQUIRE(parsed.ok());
+        REQUIRE(parsed.value().schemaVersion == 2);
+        REQUIRE(parsed.value().activeMode == L"clear");
+        REQUIRE(parsed.value().taskbar.monitorScope == L"primary");
+        REQUIRE(parsed.value().taskbar.tintColor == L"#A1B2C3");
+        REQUIRE(parsed.value().taskbar.tintOpacity == 0.42);
+        REQUIRE_FALSE(parsed.value().behavior.applyOnStartup);
+    }
+
+    SECTION("mica becomes blur") {
+        auto parsed = parse_settings_json(R"json({
+          "schemaVersion": 1,
+          "activeMode": "mica",
+          "taskbar": {"monitorScope":"all","tintColor":"#202020","tintOpacity":0.65,"blurRadius":24},
+          "behavior": {"applyOnStartup":true,"restoreOnExit":true,"followExplorerRestarts":true}
+        })json");
+        REQUIRE(parsed.ok());
+        REQUIRE(parsed.value().schemaVersion == 2);
+        REQUIRE(parsed.value().activeMode == L"blur");
+    }
 }
 
 TEST_CASE("validate_settings enforces the settings contract", "[settings]") {
@@ -95,7 +125,7 @@ TEST_CASE("validate_settings enforces the settings contract", "[settings]") {
     }
 
     SECTION("schema version must match") {
-        settings.schemaVersion = 2;
+        settings.schemaVersion = 3;
         REQUIRE(validate_settings(settings).code == ErrorCode::InvalidSettings);
     }
 
@@ -139,14 +169,14 @@ TEST_CASE("parse_settings_json rejects malformed and unknown fields", "[settings
     }
 
     SECTION("missing required section") {
-        auto parsed = parse_settings_json(R"json({"schemaVersion":1,"activeMode":"default"})json");
+        auto parsed = parse_settings_json(R"json({"schemaVersion":2,"activeMode":"default"})json");
         REQUIRE_FALSE(parsed.ok());
         REQUIRE(parsed.status().code == ErrorCode::InvalidSettings);
     }
 
     SECTION("wrong value types") {
         auto parsed = parse_settings_json(R"json({
-          "schemaVersion": 1,
+          "schemaVersion": 2,
           "activeMode": 7,
           "taskbar": {"monitorScope":"all","tintColor":"#202020","tintOpacity":0.5,"blurRadius":1},
           "behavior": {"applyOnStartup":true,"restoreOnExit":true,"followExplorerRestarts":true}
@@ -157,7 +187,7 @@ TEST_CASE("parse_settings_json rejects malformed and unknown fields", "[settings
 
     SECTION("restoreOnExit false is rejected during parsing") {
         auto parsed = parse_settings_json(R"json({
-          "schemaVersion": 1,
+          "schemaVersion": 2,
           "activeMode": "default",
           "taskbar": {"monitorScope":"all","tintColor":"#202020","tintOpacity":0.5,"blurRadius":1},
           "behavior": {"applyOnStartup":true,"restoreOnExit":false,"followExplorerRestarts":true}
@@ -172,7 +202,7 @@ TEST_CASE("settings round-trip atomically through settings.json", "[settings]") 
     const std::filesystem::path file = directory / L"nested" / L"settings.json";
     [[maybe_unused]] const TempDirGuard cleanup{directory};
 
-    PrismSettings settings = make_settings(L"acrylic", L"#A1B2C3", 0.42, 18.5);
+    PrismSettings settings = tests::make_settings(L"acrylic", L"#A1B2C3", 0.42, 18.5);
     settings.taskbar.monitorScope = L"primary";
     settings.behavior.applyOnStartup = false;
     settings.behavior.followExplorerRestarts = false;
@@ -185,7 +215,7 @@ TEST_CASE("settings round-trip atomically through settings.json", "[settings]") 
     auto loaded = load_settings_file(file);
     REQUIRE(loaded.ok());
     const PrismSettings& restored = loaded.value();
-    REQUIRE(restored.schemaVersion == 1);
+    REQUIRE(restored.schemaVersion == 2);
     REQUIRE(restored.activeMode == L"acrylic");
     REQUIRE(restored.taskbar.monitorScope == L"primary");
     REQUIRE(restored.taskbar.tintColor == L"#A1B2C3");

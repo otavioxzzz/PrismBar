@@ -145,6 +145,9 @@ internal sealed class TrayIcon : IDisposable
 
     public event EventHandler? ExitRequested;
 
+    /// <summary>Raised after Explorer broadcasts TaskbarCreated (for example after a restart).</summary>
+    public event EventHandler? TaskbarCreated;
+
     public void Dispose()
     {
         if (_disposed)
@@ -218,6 +221,7 @@ internal sealed class TrayIcon : IDisposable
                 {
                     // Explorer may still be starting; a later TaskbarCreated or click can recover.
                 }
+                TaskbarCreated?.Invoke(this, EventArgs.Empty);
                 return IntPtr.Zero;
             }
 

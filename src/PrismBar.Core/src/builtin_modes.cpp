@@ -70,15 +70,18 @@ public:
     void Restore(ModeContext&) noexcept override {}
 };
 
-class TransparentMode final : public ITaskbarMode {
+class ClearMode final : public ITaskbarMode {
 public:
-    [[nodiscard]] std::wstring_view Id() const noexcept override { return L"transparent"; }
-    [[nodiscard]] std::wstring_view DisplayName() const noexcept override { return L"Transparente"; }
+    [[nodiscard]] std::wstring_view Id() const noexcept override { return L"clear"; }
+    [[nodiscard]] std::wstring_view DisplayName() const noexcept override { return L"Clear"; }
     [[nodiscard]] bool UsesXamlDiagnostics() const noexcept override { return true; }
 
     [[nodiscard]] Status Validate(const PrismSettings& settings) const override { return validate_common(settings); }
 
     Status Apply(ModeContext& context) override {
+        // On Windows 11 the XAML taskbar fill is replaced by a transparent
+        // SolidColorBrush; the DWM accent supplies the optional tint and remains
+        // the compatibility path on classic taskbars.
         const Status status = context.surface.ApplyAccent(
             AccentStyle::TransparentGradient, tint_rgb(context.settings), context.settings.taskbar.tintOpacity);
         if (!status.ok()) {
@@ -92,17 +95,45 @@ public:
     void Restore(ModeContext&) noexcept override {}
 };
 
-class AcrylicMode final : public ITaskbarMode {
+class BlurMode final : public ITaskbarMode {
 public:
-    [[nodiscard]] std::wstring_view Id() const noexcept override { return L"acrylic"; }
-    [[nodiscard]] std::wstring_view DisplayName() const noexcept override { return L"Acrílico"; }
+    [[nodiscard]] std::wstring_view Id() const noexcept override { return L"blur"; }
+    [[nodiscard]] std::wstring_view DisplayName() const noexcept override { return L"Blur"; }
     [[nodiscard]] bool UsesXamlDiagnostics() const noexcept override { return true; }
 
     [[nodiscard]] Status Validate(const PrismSettings& settings) const override { return validate_common(settings); }
 
     Status Apply(ModeContext& context) override {
-        const Status status = context.surface.ApplyAccent(
-            AccentStyle::AcrylicBlurBehind, tint_rgb(context.settings), context.settings.taskbar.tintOpacity);
+        const bool xamlAvailable = context.xaml.IsAvailable();
+        const Status status = xamlAvailable
+            ? context.surface.ApplyAccent(AccentStyle::TransparentGradient, 0u, 0.0, true)
+            : context.surface.ApplyAccent(
+                  AccentStyle::BlurBehind, tint_rgb(context.settings), context.settings.taskbar.tintOpacity);
+        if (!status.ok()) {
+            return status;
+        }
+
+        apply_xaml_if_available(context, XamlBackdrop::Blur);
+        return Status::Ok();
+    }
+
+    void Restore(ModeContext&) noexcept override {}
+};
+
+class AcrylicMode final : public ITaskbarMode {
+public:
+    [[nodiscard]] std::wstring_view Id() const noexcept override { return L"acrylic"; }
+    [[nodiscard]] std::wstring_view DisplayName() const noexcept override { return L"Acrylic"; }
+    [[nodiscard]] bool UsesXamlDiagnostics() const noexcept override { return true; }
+
+    [[nodiscard]] Status Validate(const PrismSettings& settings) const override { return validate_common(settings); }
+
+    Status Apply(ModeContext& context) override {
+        const bool xamlAvailable = context.xaml.IsAvailable();
+        const Status status = xamlAvailable
+            ? context.surface.ApplyAccent(AccentStyle::TransparentGradient, 0u, 0.0, true)
+            : context.surface.ApplyAccent(
+                  AccentStyle::AcrylicBlurBehind, tint_rgb(context.settings), context.settings.taskbar.tintOpacity);
         if (!status.ok()) {
             return status;
         }
@@ -114,34 +145,13 @@ public:
     void Restore(ModeContext&) noexcept override {}
 };
 
-class MicaMode final : public ITaskbarMode {
-public:
-    [[nodiscard]] std::wstring_view Id() const noexcept override { return L"mica"; }
-    [[nodiscard]] std::wstring_view DisplayName() const noexcept override { return L"Mica"; }
-    [[nodiscard]] bool UsesXamlDiagnostics() const noexcept override { return true; }
-
-    [[nodiscard]] Status Validate(const PrismSettings& settings) const override { return validate_common(settings); }
-
-    Status Apply(ModeContext& context) override {
-        const Status status = context.surface.ApplySystemBackdrop(SystemBackdrop::MainWindow);
-        if (!status.ok()) {
-            return status;
-        }
-
-        apply_xaml_if_available(context, XamlBackdrop::Mica);
-        return Status::Ok();
-    }
-
-    void Restore(ModeContext&) noexcept override {}
-};
-
 } // namespace
 
 void register_builtin_modes(TaskbarModeRegistry& registry) {
     registry.Register(std::make_unique<DefaultMode>());
-    registry.Register(std::make_unique<TransparentMode>());
+    registry.Register(std::make_unique<ClearMode>());
+    registry.Register(std::make_unique<BlurMode>());
     registry.Register(std::make_unique<AcrylicMode>());
-    registry.Register(std::make_unique<MicaMode>());
 }
 
 } // namespace prism::core

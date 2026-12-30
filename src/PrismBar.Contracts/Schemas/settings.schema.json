@@ -14,16 +14,16 @@
   "properties": {
     "schemaVersion": {
       "description": "Contract version. Increment on breaking changes and provide a migration.",
-      "const": 1
+      "const": 2
     },
     "activeMode": {
       "description": "Identifier of the active ITaskbarMode strategy. Mirrors modes.json.",
       "type": "string",
       "enum": [
         "default",
-        "transparent",
-        "acrylic",
-        "mica"
+        "clear",
+        "blur",
+        "acrylic"
       ]
     },
     "taskbar": {

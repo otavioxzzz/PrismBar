@@ -7,7 +7,7 @@ public sealed class IpcContractTests
     [Fact]
     public void CommandEnvelopeSerializesTypedSettingsPayload()
     {
-        var settings = PrismSettings.CreateDefault() with { ActiveMode = PrismModeIds.Transparent };
+        var settings = PrismSettings.CreateDefault() with { ActiveMode = PrismModeIds.Acrylic };
         var payload = JsonSerializer.SerializeToElement(settings, PrismJson.Options);
         var envelope = new IpcEnvelope
         {
@@ -27,7 +27,7 @@ public sealed class IpcContractTests
         Assert.Equal("req-1", root.GetProperty("requestId").GetString());
         Assert.False(root.TryGetProperty("ok", out _));
         Assert.False(root.TryGetProperty("error", out _));
-        Assert.Equal("transparent", root.GetProperty("payload").GetProperty("activeMode").GetString());
+        Assert.Equal("acrylic", root.GetProperty("payload").GetProperty("activeMode").GetString());
     }
 
     [Fact]

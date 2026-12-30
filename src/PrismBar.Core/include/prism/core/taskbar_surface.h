@@ -30,7 +30,10 @@ class ITaskbarSurface {
 public:
     virtual ~ITaskbarSurface() = default;
 
-    virtual Status ApplyAccent(AccentStyle style, std::uint32_t rgb, double opacity) = 0;
+    virtual Status ApplyAccent(AccentStyle style,
+                               std::uint32_t rgb,
+                               double opacity,
+                               bool hostBackdrop = false) = 0;
     virtual Status ApplySystemBackdrop(SystemBackdrop backdrop) = 0;
 
     /// Must be noexcept: restores every snapshotted window and clears state.

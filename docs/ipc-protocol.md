@@ -27,7 +27,7 @@ Campos não aplicáveis são omitidos (o `PrismJson` usa `JsonIgnoreCondition.Wh
   "name": "applySettings",
   "requestId": "4f0d2c1a9b8e4c7fa1b2c3d4e5f60718",
   "payload": {
-    "schemaVersion": 1,
+    "schemaVersion": 2,
     "activeMode": "acrylic",
     "taskbar": {
       "monitorScope": "all",
@@ -116,7 +116,7 @@ Eventos não têm `requestId`, `ok` ou `error`; o payload varia conforme o nome.
 | --- | --- | --- | --- |
 | `ping` | ausente ou `{}` | `{ "pong": true, "abiVersion": 1 }` | Verificação de transporte/ABI. |
 | `getState` | ausente ou `{}` | `EngineStatePayload` | Não altera estado. Funciona após shutdown. |
-| `applySettings` | `PrismSettings` completo | `EngineStatePayload` | Valida, restaura o modo anterior, aplica o novo, persiste atomicamente e emite `stateChanged` (e `error` em falha). Rejeitado após shutdown. |
+| `applySettings` | `PrismSettings` completo | `EngineStatePayload` | Valida, restaura o modo anterior, aplica o novo, persiste atomicamente e emite `stateChanged` (e `error` em falha). Rejeitado após shutdown. Também é usado para reaplicar o modo ativo após reinício do Explorer quando `behavior.followExplorerRestarts` está habilitado. |
 | `restore` | ausente ou `{}` | `EngineStatePayload` | Restaura a taskbar, volta a `default`/inativo e emite `stateChanged`. Rejeitado após shutdown. |
 
 ### `EngineStatePayload`
@@ -125,7 +125,7 @@ Eventos não têm `requestId`, `ok` ou `error`; o payload varia conforme o nome.
 | --- | --- | --- |
 | `activeMode` | string | Modo ativo; `"default"` quando inativo. |
 | `applied` | boolean | `true` se um modo está aplicado; `false` após `restore`/shutdown. |
-| `xamlAvailable` | boolean | Resultado de `IXamlDiagnosticsBridge::IsAvailable()`. |
+| `xamlAvailable` | boolean | Resultado de `IXamlDiagnosticsBridge::IsAvailable()` (helper TAP conectado, versão compatível e `tapStarted`; a descoberta dos elementos XAML pode ocorrer depois). |
 | `lastError` | string | Última mensagem de erro relevante; string vazia quando não há erro. |
 
 ### Ordem de efeitos de `applySettings`
@@ -135,6 +135,8 @@ Eventos não têm `requestId`, `ok` ou `error`; o payload varia conforme o nome.
 3. Restaura o modo atual e aplica o novo de forma transacional (rollback + reaplica o anterior em falha).
 4. Em sucesso, grava `settings.json` atomicamente. Se a gravação falhar (`IoError`), reaplica as configurações persistidas anteriormente (ou restaura o padrão) e retorna erro.
 5. Atualiza `persistedSettings` e responde com o estado atual.
+
+Payloads com `schemaVersion: 1` são aceitos e migrados explicitamente para a versão 2 no parser C# e no parser C++ (`transparent` → `clear`, `mica` → `blur`); a resposta e o arquivo persistido passam a usar `schemaVersion: 2`.
 
 ## 3. Eventos
 
@@ -157,7 +159,7 @@ Eventos são entregues sincronamente na thread que provocou a mudança, antes de
 | `ModeNotFound` | `activeMode` não existe no `TaskbarModeRegistry`. |
 | `NotSupported` | Recurso indisponível nesta versão do Windows (ex.: system backdrop). |
 | `ExplorerUnavailable` | Nenhuma janela de taskbar encontrada. |
-| `XamlDiagnosticsUnavailable` | Ponte XAML indisponível ou não implementada neste build. |
+| `XamlDiagnosticsUnavailable` | Helper TAP ausente, protocolo/versão incompatível, build não suportada ou falha ao conectar/aplicar via XAML Diagnostics. |
 | `Win32Error` | Falha de API Win32; `hresult` contém `HRESULT_FROM_WIN32`. |
 | `HResultError` | Falha de API COM/DWM/WinRT; `hresult` contém o HRESULT. |
 | `InternalError` | Exceção inesperada contida em uma fronteira. |

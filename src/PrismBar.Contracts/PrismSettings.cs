@@ -8,7 +8,7 @@ namespace PrismBar.Contracts;
 /// </summary>
 public sealed record PrismSettings
 {
-    public const int CurrentSchemaVersion = 1;
+    public const int CurrentSchemaVersion = 2;
 
     [JsonPropertyName("schemaVersion")]
     public int SchemaVersion { get; init; } = CurrentSchemaVersion;

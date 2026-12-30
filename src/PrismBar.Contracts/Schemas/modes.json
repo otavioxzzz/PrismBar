@@ -1,31 +1,31 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "modes": [
     {
       "id": "default",
-      "displayName": "Padrão do Windows",
+      "displayName": "Default",
       "description": "Restaura a aparência original da barra de tarefas.",
       "usesXamlDiagnostics": false,
       "supportsTint": false
     },
     {
-      "id": "transparent",
-      "displayName": "Transparente",
-      "description": "Remove o fundo sólido e aplica um tingimento discreto.",
+      "id": "clear",
+      "displayName": "Clear",
+      "description": "Remove o preenchimento XAML da barra de tarefas com um pincel transparente.",
+      "usesXamlDiagnostics": true,
+      "supportsTint": true
+    },
+    {
+      "id": "blur",
+      "displayName": "Blur",
+      "description": "Aplica um pincel AcrylicBrush com BackgroundSource::Backdrop para desfocar o que está atrás da barra, sem tinta.",
       "usesXamlDiagnostics": true,
       "supportsTint": true
     },
     {
       "id": "acrylic",
-      "displayName": "Acrílico",
-      "description": "Aplica um fundo acrílico com desfoque e tingimento configuráveis.",
-      "usesXamlDiagnostics": true,
-      "supportsTint": true
-    },
-    {
-      "id": "mica",
-      "displayName": "Mica",
-      "description": "Usa o material Mica do Windows 11 (requer 22H2 ou mais recente).",
+      "displayName": "Acrylic",
+      "description": "Aplica um pincel AcrylicBrush com BackgroundSource::Backdrop e tinta (TintColor/TintOpacity) configuráveis.",
       "usesXamlDiagnostics": true,
       "supportsTint": true
     }

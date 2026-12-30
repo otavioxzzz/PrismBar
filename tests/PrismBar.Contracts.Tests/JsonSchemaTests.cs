@@ -50,6 +50,8 @@ public sealed class JsonSchemaTests
 
         AssertInvalid(schema, valid.Replace("\"restoreOnExit\":true", "\"restoreOnExit\":false", StringComparison.Ordinal));
         AssertInvalid(schema, valid.Replace("\"activeMode\":\"default\"", "\"activeMode\":\"legacy\"", StringComparison.Ordinal));
+        AssertInvalid(schema, valid.Replace("\"activeMode\":\"default\"", "\"activeMode\":\"transparent\"", StringComparison.Ordinal));
+        AssertInvalid(schema, valid.Replace("\"activeMode\":\"default\"", "\"activeMode\":\"mica\"", StringComparison.Ordinal));
         AssertInvalid(schema, valid.Replace("\"tintColor\":\"#202020\"", "\"tintColor\":\"red\"", StringComparison.Ordinal));
 
         var withUnknownProperty = JsonNode.Parse(valid)!.AsObject();

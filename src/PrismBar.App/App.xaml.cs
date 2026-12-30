@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.UI.Xaml;
+using PrismBar.App.Services;
 
 namespace PrismBar.App;
 
@@ -14,18 +15,45 @@ public partial class App : Application
 
     public App()
     {
-        InitializeComponent();
+        try
+        {
+            InitializeComponent();
+        }
+        catch (Exception ex)
+        {
+            StartupDiagnostics.Write("App.Constructor", ex);
+            throw;
+        }
+
         UnhandledException += OnUnhandledException;
     }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        _host = new AppHost();
-        _host.Start();
+        try
+        {
+            _host = new AppHost();
+            _host.Start();
+        }
+        catch (Exception ex)
+        {
+            StartupDiagnostics.Write("App.OnLaunched", ex);
+            try
+            {
+                _host?.Shutdown();
+            }
+            catch
+            {
+            }
+            _host = null;
+            throw;
+        }
     }
 
     private void OnUnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
     {
+        StartupDiagnostics.Write("App.UnhandledException", e.Exception, e.Message);
+
         // Restore the taskbar before the process is allowed to terminate.
         _host?.Shutdown();
     }

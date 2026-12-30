@@ -10,8 +10,8 @@ namespace prism::core {
 enum class XamlBackdrop {
     Default,
     Clear,
+    Blur,
     Acrylic,
-    Mica,
 };
 
 struct XamlTaskbarStyle {

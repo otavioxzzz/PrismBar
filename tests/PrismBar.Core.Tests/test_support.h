@@ -18,10 +18,21 @@ public:
     std::function<bool(AccentStyle, std::uint32_t, double)> accentFailure;
     bool failBackdrop{false};
     bool changes{false};
+    AccentStyle lastAccentStyle{AccentStyle::Disabled};
+    std::uint32_t lastAccentRgb{0};
+    double lastAccentOpacity{0.0};
+    bool lastHostBackdrop{false};
     std::vector<std::string> events;
 
-    Status ApplyAccent(AccentStyle style, std::uint32_t rgb, double opacity) override {
+    Status ApplyAccent(AccentStyle style,
+                       std::uint32_t rgb,
+                       double opacity,
+                       bool hostBackdrop = false) override {
         events.emplace_back("surface.accent");
+        lastAccentStyle = style;
+        lastAccentRgb = rgb;
+        lastAccentOpacity = opacity;
+        lastHostBackdrop = hostBackdrop;
         if (accentFailure && accentFailure(style, rgb, opacity)) {
             return Status::Error(ErrorCode::Win32Error, L"fake accent failure");
         }
@@ -29,7 +40,7 @@ public:
         return Status::Ok();
     }
 
-    Status ApplySystemBackdrop(SystemBackdrop backdrop) override {
+    Status ApplySystemBackdrop(SystemBackdrop) override {
         events.emplace_back("surface.backdrop");
         if (failBackdrop) {
             return Status::Error(ErrorCode::NotSupported, L"fake backdrop failure");

@@ -131,7 +131,10 @@ public:
 
     ~DwmTaskbarSurface() override { RestoreAll(); }
 
-    Status ApplyAccent(AccentStyle style, std::uint32_t rgb, double opacity) override {
+    Status ApplyAccent(AccentStyle style,
+                       std::uint32_t rgb,
+                       double opacity,
+                       bool hostBackdrop) override {
         if (!setWindowCompositionAttribute_) {
             return Status::Error(ErrorCode::NotSupported,
                                  L"SetWindowCompositionAttribute is unavailable on this Windows version.");
@@ -145,7 +148,9 @@ public:
 
         AccentPolicy policy{};
         policy.accentState = to_accent_state(style);
-        policy.accentFlags = 0;
+        // Explorer's stock XAML backdrop uses state 2 with flags 19. Regular
+        // transparent gradients use flags 2 so the tint is honored.
+        policy.accentFlags = hostBackdrop ? 19u : (style == AccentStyle::Disabled ? 0u : 2u);
         policy.gradientColor = to_gradient_color(rgb, opacity);
         policy.animationId = 0;
 

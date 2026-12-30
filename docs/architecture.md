@@ -11,9 +11,9 @@
 - Restauração da taskbar garantida em troca de modo, falha, saída normal, exceção não tratada e destruição do objeto nativo.
 - Fronteira explícita e fail-closed para qualquer chamada WinRT/XAML destinada ao Explorer.
 
-**Não-objetivos deste bootstrap**
+**Não-objetivos deste marco**
 
-- Injetar o helper TAP no Explorer (marco M2; ver seção 9).
+- Suporte XAML dedicado a múltiplas threads de taskbar/monitores secundários (o caminho DWM cobre a tinta de todas as janelas; evolução futura).
 - Empacotamento MSIX/WiX assinado (o script atual gera um ZIP portátil).
 - Suporte a arquiteturas diferentes de x64 no CI (o projeto declara `x64` e `ARM64`, mas os presets e scripts focam x64).
 
@@ -38,7 +38,14 @@ PrismBar.Core.dll (C++20, mesmo processo)
  ├─ Engine                  orquestração transacional e rollback
  ├─ TaskbarModeRegistry     estratégias ITaskbarMode registradas
  ├─ DwmTaskbarSurface       DWM/User32 + snapshots por janela
- └─ XamlDiagnosticsBridge   fronteira guardada para XAML Diagnostics
+ └─ XamlDiagnosticsBridge   fronteira guardada + injeção do helper TAP
+
+explorer.exe
+ └─ PrismBar.XamlTap.dll    helper TAP (injetado por thread da taskbar)
+      ├─ TapSite             IObjectWithSite + IVisualTreeServiceCallback2
+      ├─ controle HWND_MESSAGE + protocolo do host
+      ├─ visual tree         BackgroundFill / BackgroundStroke
+      └─ IAT SWCA            bloqueio temporário enquanto o efeito está ativo
 ```
 
 O App e o Core compartilham o processo, mas não compartilham estado global: o Core é uma DLL com C ABI estreita e o App só o acessa por `CoreClient`. Isso mantém o modelo de "aplicativo único" e, ao mesmo tempo, cria uma fronteira que pode ser movida para um processo separado no futuro sem alterar os contratos IPC.
@@ -47,14 +54,18 @@ O App e o Core compartilham o processo, mas não compartilham estado global: o C
 
 | Arquivo | Conteúdo |
 | --- | --- |
-| `Schemas/settings.schema.json` | Contrato Draft 2020-12 de `settings.json`; `additionalProperties: false`; `schemaVersion` constante `1`; `restoreOnExit` constante `true`. |
+| `Schemas/settings.schema.json` | Contrato Draft 2020-12 de `settings.json`; `additionalProperties: false`; `schemaVersion` constante `2`; `restoreOnExit` constante `true`. |
 | `Schemas/modes.json` | Catálogo de modos e capacidades (`usesXamlDiagnostics`, `supportsTint`). |
 | `Schemas/ipc.schema.json` | Envelopes `command`, `response` e `event` do protocolo `prismbar.ipc/1`. |
 | `defaults/settings.default.json` | Configuração padrão usada pelos testes de contrato. |
 | `PrismSettings.cs`, `IpcContracts.cs`, `PrismModes.cs`, `PrismJson.cs` | Modelos tipados C# usados pelo App e pelos testes. |
-| `PrismSettingsValidator.cs` | Espelho gerenciado das regras do schema para feedback rápido na UI. |
+| `PrismSettingsValidator.cs` | Espelho gerenciado das regras do schema para feedback rápido na UI e `PrismSettingsMigrator` para migração explícita. |
 
 O C++ valida o mesmo contrato em `settings.cpp` (`validate_settings`, `parse_settings_json`). O `TaskbarModeRegistry` é a autoridade final sobre quais IDs de modo existem em runtime; o catálogo JSON e `PrismModeIds` mantêm UI, testes e modos nativos alinhados.
+
+### Migração de `schemaVersion` 1 → 2
+
+A versão 1 usava os identificadores `transparent` e `mica`. A leitura de documentos v1 é migrada explicitamente nos dois lados: `PrismSettingsMigrator` em C# (`SettingsService`) e `parse_settings_json` em C++ (`settings.cpp`). O mapeamento é `transparent` → `clear` e `mica` → `blur`; os demais campos são preservados e o arquivo passa a ser persistido com `schemaVersion: 2` na próxima gravação. Identificadores desconhecidos continuam sendo rejeitados.
 
 ### Regras de compatibilidade
 
@@ -77,11 +88,11 @@ Modos embutidos (`builtin_modes.cpp`):
 | ID | Estratégia | Caminho DWM/User32 | XAML (quando disponível) |
 | --- | --- | --- | --- |
 | `default` | `DefaultMode` | Nada a aplicar; o Engine já restaurou o estado anterior | Nenhum |
-| `transparent` | `TransparentMode` | `ACCENT_ENABLE_TRANSPARENTGRADIENT` com tinta RGB/opacidade | `XamlBackdrop::Clear` |
-| `acrylic` | `AcrylicMode` | `ACCENT_ENABLE_ACRYLICBLURBEHIND` com tinta RGB/opacidade | `XamlBackdrop::Acrylic` + blur |
-| `mica` | `MicaMode` | `DwmSetWindowAttribute(DWMWA_SYSTEMBACKDROP_TYPE, DWMSBT_MAINWINDOW)` | `XamlBackdrop::Mica` |
+| `clear` | `ClearMode` | `ACCENT_ENABLE_TRANSPARENTGRADIENT` com tinta RGB/opacidade | `XamlBackdrop::Clear`: `SolidColorBrush` transparente em `BackgroundFill`/`BackgroundStroke` |
+| `blur` | `BlurMode` | Com XAML: `ACCENT_ENABLE_TRANSPARENTGRADIENT` com flags `19` (`hostBackdrop`) e tinta zero; sem XAML: fallback `ACCENT_ENABLE_BLURBEHIND` com tinta RGB/opacidade | `XamlBackdrop::Blur`: `AcrylicBrush` com `BackgroundSource::Backdrop` e tinta efetiva `0` |
+| `acrylic` | `AcrylicMode` | Com XAML: `ACCENT_ENABLE_TRANSPARENTGRADIENT` com flags `19` (`hostBackdrop`) e tinta zero; sem XAML: fallback `ACCENT_ENABLE_ACRYLICBLURBEHIND` com tinta RGB/opacidade | `XamlBackdrop::Acrylic`: `AcrylicBrush` com `BackgroundSource::Backdrop` e tinta configurada |
 
-O Engine nunca faz `switch` por ID de modo. Adicionar um modo significa criar uma classe `ITaskbarMode`, registrá-la e adicionar testes; a UI pode descobrir o catálogo via `modes.json`/`PrismModeIds`.
+O Engine nunca faz `switch` por ID de modo. Adicionar um modo significa criar uma classe `ITaskbarMode`, registrá-la e adicionar testes; a UI pode descobrir o catálogo via `modes.json`/`PrismModeIds`. `blurRadius` permanece no contrato por compatibilidade, mas não é usado pelos modos atuais.
 
 ### 4.2 `Engine` transacional
 
@@ -108,8 +119,8 @@ Arquivo: `src/PrismBar.Core/src/dwm_taskbar_surface.cpp`.
 - Antes da primeira alteração de cada HWND, captura um `WindowSnapshot`:
   - accent policy atual via `GetWindowCompositionAttribute(WCA_ACCENT_POLICY)`, se disponível;
   - system backdrop atual via `DwmGetWindowAttribute(DWMWA_SYSTEMBACKDROP_TYPE)`, se disponível.
-- `ApplyAccent` envia `ACCENT_POLICY` com cor `0xAABBGGRR` (alpha derivado de `tintOpacity`).
-- `ApplySystemBackdrop` envia `DWMWA_SYSTEMBACKDROP_TYPE`; `E_INVALIDARG`/`E_NOTIMPL` viram `NotSupported` (builds sem suporte a Mica/backdrop).
+- `ApplyAccent(style, rgb, opacity, hostBackdrop = false)` envia `ACCENT_POLICY` com cor `0xAABBGGRR` (alpha derivado de `tintOpacity`). Quando `hostBackdrop` é `true`, usa flags `19` (mesmo padrão do backdrop XAML do Explorer) para os modos `blur`/`acrylic` com XAML disponível.
+- `ApplySystemBackdrop` envia `DWMWA_SYSTEMBACKDROP_TYPE`; permanece disponível na interface para plugins, mas os modos embutidos atuais usam `ApplyAccent` + XAML/fallback. `E_INVALIDARG`/`E_NOTIMPL` viram `NotSupported`.
 - `RestoreAll()` itera snapshots em ordem reversa, ignora HWNDs destruídos (Explorer reiniciado) e restaura accent/backdrop originais. É `noexcept` e limpa a lista de snapshots.
 - Se nenhuma janela de taskbar existir, retorna `ExplorerUnavailable`; o Engine faz rollback e o App mostra erro, sem travar.
 
@@ -117,11 +128,17 @@ Limitação conhecida: em Windows 11 com taskbar XAML (22H2+), o caminho DWM pod
 
 ### 4.4 Fronteira XAML Diagnostics
 
-Arquivos: `xaml_diagnostics.h`, `xaml_guard.h`, `xaml_diagnostics.cpp`.
+Arquivos: `xaml_diagnostics.h`, `xaml_guard.h`, `xaml_diagnostics.cpp`, `xaml_tap/xaml_tap.cpp`, `xaml_tap/xaml_tap_protocol.h`, `xaml_tap/xaml_tap.def`.
 
 - `IXamlDiagnosticsBridge` expõe `IsAvailable()`, `Apply(style)` e `Restore() noexcept`.
-- `guard_xaml_call(callable)` é o único ponto permitido para chamadas WinRT/XAML: captura `winrt::hresult_error` (converte para `Status` com HRESULT) e qualquer `std::exception`/`...`, sem deixar exceção escapar.
-- No bootstrap, `XamlDiagnosticsBridge::IsAvailable()` retorna `false` e `Apply` falha fechado com `XamlDiagnosticsUnavailable`; nenhuma injeção ou chamada XAML é feita no Explorer.
+- `guard_xaml_call(callable)` é o único ponto permitido para chamadas WinRT/XAML no Core: captura `winrt::hresult_error` (converte para `Status` com HRESULT) e qualquer `std::exception`/`...`, sem deixar exceção escapar.
+- O bridge resolve `PrismBar.XamlTap.dll` no mesmo diretório de `PrismBar.Core.dll` (`GetModuleHandleExW(FROM_ADDRESS)`), carrega o helper com `LoadLibraryExW(LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32)` e guarda o módulo com `wil::unique_hmodule`.
+- Conexão: enumera `Shell_TrayWnd`/`Shell_SecondaryTrayWnd` de processos `explorer.exe`, agrupa por processo (priorizando a thread da taskbar primária) e localiza o controle `HWND_MESSAGE` da classe versionada `PrismBar.XamlTap.Control.v1`. Se não existir, injeta com `SetWindowsHookExW(WH_CALLWNDPROC, ..., tid)` + `SendMessageTimeoutW` de uma mensagem registrada (`PrismBar.XamlTap.Inject.v1`) e faz `UnhookWindowsHookEx` imediatamente. Timeouts: injeção 5 s, consultas/handshake 1 s, aplicação 1 s, restore 0,5 s, sempre com `SMTO_ABORTIFHUNG`.
+- Protocolo: `kProtocolVersion = 1`; respostas empacotam versão (bits 0–15), quantidade de alvos rastreados (bits 16–29), `tapStarted` (bit 30) e `unsupported` (bit 31). Estilos empacotam RGB de 24 bits + opacidade quantizada em 16 bits. `IsAvailable()` só é verdadeiro com versão compatível, `tapStarted` e build suportada; `Apply` tenta reconectar uma vez se o envio falhar e retorna `XamlDiagnosticsUnavailable` em qualquer falha (fail-closed).
+- Helper TAP (`PrismBar.XamlTap.dll`): compilado com CRT estático e apenas dependências de sistema; valida `explorer.exe` e Windows build ≥ 22000 via `RtlGetVersion`; fixa o módulo no processo (`GET_MODULE_HANDLE_EX_FLAG_PIN`); cria a janela de controle na thread da taskbar; carrega `Windows.UI.Xaml.dll` e chama `InitializeXamlDiagnosticsEx` com `VisualDiagConnection1..64` até encontrar o endpoint. O objeto COM TAP implementa `IObjectWithSite` e `IVisualTreeServiceCallback2`, consulta `IXamlDiagnostics`/`IVisualTreeService` no site e chama `AdviseVisualTreeChange` em thread auxiliar; callbacks que cheguem fora da thread de UI são enfileirados e processados na thread da taskbar.
+- Descoberta e aplicação: acompanha elementos chamados `BackgroundFill`/`BackgroundStroke` cujo pai seja `BackgroundControl` ou `Taskbar.TaskbarBackground` (sem offsets fixos), mantém `weak_ref` do `Shape`, salva o valor local original de `Fill` e o restaura com `SetValue`/`ClearValue`. `Clear` usa `SolidColorBrush` transparente; `Blur`/`Acrylic` usam `AcrylicBrush` com `BackgroundSource::Backdrop` (tinta efetiva zero em `Blur`). Se o Explorer alterar `Fill` enquanto o efeito está ativo, o helper atualiza o valor salvo e reaplica.
+- Bloqueio do Explorer: antes de aplicar, o helper instala hooks de IAT (import e delay-import) em `Taskbar.dll`, `Taskbar.View.dll` e `explorer.exe` para `SetWindowCompositionAttribute`, e só suprime chamadas de accent em janelas `Shell_TrayWnd`/`Shell_SecondaryTrayWnd` enquanto o override está ativo. Ao restaurar, primeiro repõe os brushes originais, depois desliga o override e envia `WM_DWMCOMPOSITIONCHANGED` às taskbars para o Explorer reaplicar o visual nativo.
+- Restauração e desconexão: o host envia `kMsgRestore` a todas as janelas de controle ao trocar de modo, em falha/rollback, no `Engine::Shutdown` e na destruição do bridge. O helper também monitora o processo do host (`OpenProcess` + `RegisterWaitForSingleObject`) e restaura os brushes se o App terminar sem aviso; novas conexões de outro host invalidam notificações antigas por PID. Diagnósticos do helper vão para `%TEMP%\PrismBar.XamlTap.log`.
 - Modos tratam XAML como caminho adicional: se indisponível, registram diagnóstico e mantêm o caminho DWM. Se disponível e `Apply` falhar, o erro é logado e o caminho DWM permanece; isso evita rollback de um fallback funcional em taskbars clássicas.
 
 ### 4.5 `CoreRuntime`, persistência e C ABI
@@ -131,7 +148,7 @@ Arquivos: `core_runtime.h/.cpp`, `ipc.h/.cpp`, `c_api.cpp`, `prism_core_api.h`.
 - `CoreRuntime` constrói `TaskbarModeRegistry` + builtins, `DwmTaskbarSurface`, `XamlDiagnosticsBridge`, `Engine` e `InMemoryIpcBus`.
 - `LoadInitialSettings()`:
   - sem arquivo: usa defaults; aplica se `applyOnStartup`.
-  - arquivo válido: carrega, aplica se `applyOnStartup`; guarda `persistedSettings_`.
+  - arquivo válido: carrega (migrando `schemaVersion` 1 → 2 no parser), aplica se `applyOnStartup`; guarda `persistedSettings_`.
   - arquivo inválido/erro: mantém defaults, registra `lastError_`, não sobrescreve o arquivo.
 - `HandleApplySettings(payload)`:
   1. rejeita se `shutdown_`;
@@ -169,75 +186,83 @@ Arquivos: `core_runtime.h/.cpp`, `ipc.h/.cpp`, `c_api.cpp`, `prism_core_api.h`.
 1. Assina `AppDomain.CurrentDomain.ProcessExit`.
 2. `SettingsService.LoadOrCreate()`: cria diretório/arquivo padrão ou carrega e valida; arquivo inválido é movido para `settings.invalid-<timestamp>.json` e os padrões são recriados.
 3. `CoreClient.Initialize(SettingsPath)` e `GetState()`; erros viram aviso na UI.
-4. Cria `MainViewModel`, `MainWindow` (oculta) e `TrayIcon`.
-5. Se houve aviso/erro de inicialização, mostra a janela com `InfoBar`; caso contrário, permanece apenas na bandeja.
+4. Cria `MainViewModel`, `MainWindow` e `TrayIcon`. Assina `TrayIcon.TaskbarCreated`: quando o Explorer reinicia, o `MainViewModel` consulta o estado no Core e, se havia um modo aplicado e `behavior.followExplorerRestarts` está ativo, reaplica via `applySettings` normalmente.
+5. Exibe a janela principal visível ao iniciar (`ShowAndActivate`), com o `InfoBar` mostrando avisos/erros de inicialização quando existirem; fechar a janela apenas a esconde para a bandeja.
 6. `Shutdown()` (idempotente): força fechamento da janela, descarta o ícone, chama `CoreClient.Dispose()` (que executa `prism_core_restore_and_shutdown` + destroy), e é chamado por **Sair**, `ProcessExit` e `UnhandledException`.
+7. Exceções não tratadas em `Program.Main`, `App` (`InitializeComponent`, `OnLaunched`, `UnhandledException`), `AppDomain.UnhandledException` e `TaskScheduler.UnobservedTaskException` são gravadas em `%LOCALAPPDATA%\PrismBar\startup-crash.log` por `StartupDiagnostics`, sem mascarar a falha original nem impedir a restauração da taskbar.
+8. O projeto WinUI 3 usa `EnableMsixTooling=true` com `WindowsPackageType=None` e `WindowsAppSDKSelfContained=true`: o publish gera `PrismBar.App.pri` com os recursos XAML compilados e inclui o Windows App SDK no pacote, sem exigir runtime instalado separadamente nem MSIX.
 
 ### 5.3 Bandeja (`TrayIcon`)
 
 - Janela Win32 oculta de nível superior (para receber o broadcast `TaskbarCreated` após reinício do Explorer).
 - `Shell_NotifyIconW(NIM_ADD/NIM_DELETE)` com ícone multi-resolução `Assets/PrismBar.ico`.
 - Duplo clique esquerdo: `OpenRequested`; botão direito: menu com **Abrir configurações**, **Restaurar taskbar**, **Sair** via `TrackPopupMenuEx(TPM_RETURNCMD)`.
-- WndProc captura qualquer exceção; `TaskbarCreated` readiciona o ícone.
+- WndProc captura qualquer exceção; `TaskbarCreated` readiciona o ícone e dispara o evento `TaskbarCreated` para o `AppHost`.
 - Sem dependência de Windows Forms.
 
 ### 5.4 UI e ViewModel
 
-- `MainWindow.xaml`: layout WinUI 3 com `InfoBar`, seleção de modo, cor `#RRGGBB`, opacidade (0–1), raio de desfoque (0–64), botões **Aplicar** e **Restaurar taskbar**.
+- `MainWindow.xaml`: layout WinUI 3 com `InfoBar`, seleção de modo (**Default**, **Clear**, **Blur**, **Acrylic**), cor da tinta `#RRGGBB`, opacidade da tinta (0–1), botões **Aplicar** e **Restaurar taskbar**.
 - Fechar a janela cancela o fechamento e chama `Hide()`; o app continua na bandeja. `ForceClose()` permite o fechamento no shutdown.
-- `MainViewModel` usa CommunityToolkit.Mvvm (`[ObservableProperty]`, `[RelayCommand]`), valida com `PrismSettingsValidator` antes de enviar, executa chamadas nativas em `Task.Run` e trata exceções na fronteira da UI.
+- `MainViewModel` usa CommunityToolkit.Mvvm (`[ObservableProperty]`, `[RelayCommand]`), valida com `PrismSettingsValidator` antes de enviar, executa chamadas nativas em `Task.Run` e trata exceções na fronteira da UI. `ReapplyAfterExplorerRestartAsync()` reaplica o modo ativo após `TaskbarCreated` quando o estado do Engine está aplicado e `followExplorerRestarts` está habilitado.
 - Eventos do Core (`stateChanged`, `error`) são recebidos no thread nativo, desserializados e enfileirados no `DispatcherQueue` da UI.
 
 ## 6. Garantias de restauração
 
 | Momento | Mecanismo |
 | --- | --- |
-| Troca de modo | `Engine::ApplyLocked` → `DeactivateLocked` → `Restore` do modo + `xaml.Restore()` + `surface.RestoreAll()` antes de aplicar. |
+| Troca de modo | `Engine::ApplyLocked` → `DeactivateLocked` → `Restore` do modo + `xaml.Restore()` (helper repõe brushes originais) + `surface.RestoreAll()` antes de aplicar. |
 | Falha no modo | Rollback total + tentativa de reaplicar o modo anterior; se falhar, restore total novamente. |
 | Falha ao persistir | Core reaplica `persistedSettings_` (ou `Restore()` se nunca houve persistência). |
-| Comando `restore` | `Engine::Restore()` restaura e volta a `default`/inativo. |
+| Comando `restore` | `Engine::Restore()` restaura (incluindo XAML) e volta a `default`/inativo. |
 | Saída normal / **Sair** | `AppHost.Shutdown` → `CoreClient.Dispose` → `prism_core_restore_and_shutdown` → `Engine::Shutdown`. |
 | `ProcessExit` | Mesmo caminho de `Shutdown`, como rede de segurança. |
 | Exceção não tratada | `App.OnUnhandledException` → `AppHost.Shutdown` antes de o processo terminar. |
-| Destruição do Core | `CoreRuntime::~CoreRuntime` → `RestoreAndShutdown`; `Engine::~Engine` → `Shutdown`; `DwmTaskbarSurface::~DwmTaskbarSurface` → `RestoreAll`. |
-| Explorer reiniciado | HWNDs inválidos são ignorados no restore; o estado visual original pertence ao novo Explorer. Reaplicação automática é o próximo passo (ver `followExplorerRestarts`). |
+| Destruição do Core | `CoreRuntime::~CoreRuntime` → `RestoreAndShutdown`; `Engine::~Engine` → `Shutdown`; `XamlDiagnosticsBridge::~XamlDiagnosticsBridge` → `Restore()`; `DwmTaskbarSurface::~DwmTaskbarSurface` → `RestoreAll`. |
+| App encerrado abruptamente | O helper monitora o processo do host e restaura os brushes originais ao detectar a saída; ao reiniciar o Explorer o estado original pertence ao novo processo. |
+| Explorer reiniciado | HWNDs inválidos são ignorados no restore; o bridge descarta conexões antigas e reconecta no próximo `Apply`/`IsAvailable`; o App recebe `TaskbarCreated` e reaplica o modo ativo se `followExplorerRestarts` estiver habilitado. |
 
 **Limite honesto:** nenhum software em espaço de usuário consegue garantir restauração se o processo for encerrado à força (`TerminateProcess`/kill) ou se a máquina perder energia. Por isso as alterações são apenas de sessão e não modificam arquivos do sistema; o Explorer volta ao estado original ao reiniciar ou ao ser reiniciado.
 
 ## 7. Segurança e proteção do Explorer
 
-- Nenhum código é injetado no Explorer neste bootstrap.
-- Quando o helper TAP for adicionado:
-  - deve ficar isolado em um módulo próprio e falhar fechado se a versão do Explorer não for reconhecida;
-  - todas as chamadas WinRT/XAML devem usar `guard_xaml_call`/try-catch;
-  - a descoberta de elementos deve ser resiliente (sem offsets fixos) e o restore deve ocorrer ao desconectar;
-  - timeouts obrigatórios; proibido bloquear a thread de UI do Explorer;
-  - o canal de controle deve usar os mesmos envelopes tipados e validação de entrada.
+- O único código injetado no Explorer é o helper `PrismBar.XamlTap.dll`, em módulo próprio com CRT estático e apenas dependências de sistema. Ele é carregado por thread da taskbar via `SetWindowsHookExW(WH_CALLWNDPROC)` e mensagem registrada; o host remove o hook imediatamente após `SendMessageTimeoutW`.
+- O helper valida que está em `explorer.exe` e que o Windows é build ≥ 22000 (`RtlGetVersion`); caso contrário, apenas responde `unsupported`/não inicializa o TAP. Em builds não suportadas o bridge falha fechado e os modos usam o fallback DWM.
+- Toda chamada WinRT/XAML no Core passa por `guard_xaml_call()`; no helper, todas as entradas e callbacks COM (`DllGetClassObject`, `SetSite`, `OnVisualTreeChange`, `OnElementStateChanged`, `handle_message`, `apply_one`, `start_tap`, hook de IAT) capturam `winrt::hresult_error`, `std::exception` e `...`, retornando HRESULT/S_OK ou valor seguro sem deixar exceção atravessar a fronteira do Explorer.
+- Nenhum trabalho perigoso roda na thread de UI do Explorer sem limite: mensagens de controle usam `SendMessageTimeoutW` com `SMTO_ABORTIFHUNG` e timeouts explícitos; o `AdviseVisualTreeChange` roda em thread auxiliar; callbacks assíncronos são marshallados para a janela de controle na thread da taskbar; a inicialização do TAP tem timeout de injeção de 5 s. O helper não usa `Sleep` em loop, offsets de memória ou varredura de árvore por força bruta.
+- O helper fixa o módulo no processo (`GET_MODULE_HANDLE_EX_FLAG_PIN`) para que o TAP e a janela de controle sobrevivam ao `UnhookWindowsHookEx`; ele só é descarregado quando o Explorer reinicia. O `DllMain` apenas chama `DisableThreadLibraryCalls`.
+- Os hooks de IAT em `SetWindowCompositionAttribute` existem apenas dentro do processo do Explorer e somente suprimem chamadas para janelas de taskbar enquanto um efeito PrismBar está ativo; nenhum arquivo do sistema, binário ou chave de registro é alterado. `Restore` repõe os brushes originais, desliga o override e pede ao Explorer reaplicar o visual nativo.
+- O canal Core ↔ helper é local (janela `HWND_MESSAGE` + mensagens `WM_APP`), valida versão de protocolo e `tapStarted`, usa PID do host no handshake e restaura brushes quando o processo do host termina. O log de diagnóstico é gravado apenas em `%TEMP%\PrismBar.XamlTap.log`.
+- Falhas não tratadas do processo do App são gravadas em `%LOCALAPPDATA%\PrismBar\startup-crash.log` por `StartupDiagnostics`; a gravação é best-effort e nunca substitui a restauração da taskbar pelo Core/helper.
 - O Core nunca confia em payload IPC sem validação (`parse_settings_json` rejeita campos desconhecidos, tipos errados e limites fora do contrato).
 
 ## 8. Testes
 
-- **Nativos (Catch2)**: `settings_tests.cpp` (parse/validação/round-trip atômico), `registry_tests.cpp` (builtins, plugin, duplicatas), `engine_tests.cpp` (aplicação, troca, rollback, falha inicial, XAML opcional, restore, shutdown, destruidor), `ipc_tests.cpp` (bus, envelopes, erros, CoreRuntime com persistência e shutdown).
-- **Contratos (.NET xUnit + JsonSchema.Net)**: schema de settings, catálogo de modos, schema IPC, serialização/desserialização tipada e validador C#.
-- **Fakes**: `FakeTaskbarSurface`, `FakeXamlBridge`, `FakeObserver` permitem testar o Engine sem Explorer, rede ou relógio.
-- **CI**: `.github/workflows/ci.yml` roda três jobs no Windows: nativo (vcpkg + CMake + CTest), contratos (`dotnet test`) e build do App (`dotnet build`).
+- **Nativos (Catch2)**: `settings_tests.cpp` (parse/validação/migração v1→v2/round-trip atômico), `registry_tests.cpp` (builtins, plugin, duplicatas), `engine_tests.cpp` (aplicação, troca, rollback, falha inicial, XAML opcional, fallback DWM, restore, shutdown, destruidor), `ipc_tests.cpp` (bus, envelopes, erros, CoreRuntime com persistência e shutdown), `xaml_tap_tests.cpp` (empacotamento de estilo e bits de resposta do protocolo do helper).
+- **Contratos (.NET xUnit + JsonSchema.Net)**: schema de settings, catálogo de modos, schema IPC, serialização/desserialização tipada, validador C# e migração v1→v2.
+- **Fakes**: `FakeTaskbarSurface`, `FakeXamlBridge`, `FakeObserver` permitem testar o Engine sem Explorer, rede ou relógio. O helper TAP em si depende do Explorer real e não é executado na CI; a validação visual é feita manualmente em VM Windows 11.
+- **CI**: `.github/workflows/ci.yml` roda três jobs no Windows: nativo (vcpkg + CMake + CTest, incluindo o helper estático), contratos (`dotnet test`) e build do App (`dotnet build`).
 
-## 9. Próximo marco: helper TAP de XAML Diagnostics (M2)
+## 9. Helper TAP de XAML Diagnostics (implementado)
 
-A taskbar XAML do Windows 11 não é controlável de forma suportada por APIs públicas. O caminho planejado, alinhado ao que projetos como TranslucentTB fazem:
+A taskbar XAML do Windows 11 não é controlável por APIs públicas; o PrismBar usa o mesmo padrão de projetos como TranslucentTB e ClearBar:
 
-1. **Helper TAP** (`PrismBar.XamlTap.dll`): componente COM (`IObjectWithSite`/`IXamlDiagnostics`/`IVisualTreeServiceCallback2`) carregado no Explorer via XAML Diagnostics.
-2. **Bootstrap de injeção**: a partir do Core, inicializar XAML Diagnostics no processo do Explorer (`InitializeXamlDiagnosticsEx` em `Windows.UI.Xaml.dll`), com timeout e detecção de versão.
-3. **Watcher da árvore visual**: localizar o `TaskbarFrame`/elementos de fundo de forma resiliente, aplicar brushes (solid/acrylic/mica) e registrar o estado original.
-4. **Canal de controle**: comandos tipados do Core para o TAP (aplicar estilo, restaurar, ping) com confirmação e timeout.
-5. **Restauração**: ao receber restore, ao detectar desconexão do App ou antes de o TAP ser descarregado, restaurar os brushes originais.
-6. **Degradação**: qualquer falha mantém o caminho DWM e nunca derruba o Explorer.
+1. **Helper TAP** (`PrismBar.XamlTap.dll`): objeto COM (`IObjectWithSite`/`IVisualTreeServiceCallback2`) carregado no Explorer via XAML Diagnostics; exporta `DllGetClassObject`, `DllCanUnloadNow` e `PrismXamlTapHookProc` (`.def`).
+2. **Injeção**: o bridge no Core enumera as janelas de taskbar do Explorer, instala um hook `WH_CALLWNDPROC` específico da thread, envia a mensagem registrada de injeção com timeout e remove o hook; o helper cria sua janela de controle e responde ao handshake.
+3. **XAML Diagnostics**: `InitializeXamlDiagnosticsEx` é chamado em `Windows.UI.Xaml.dll` com o caminho do helper e o CLSID do TAP, tentando `VisualDiagConnection1..64`; `SetSite` consulta `IXamlDiagnostics`/`IVisualTreeService` e dispara `AdviseVisualTreeChange` em thread auxiliar.
+4. **Watcher da árvore**: callbacks de adição/remoção filtram `BackgroundFill`/`BackgroundStroke` sob `BackgroundControl`/`Taskbar.TaskbarBackground`, guardam `weak_ref` e o valor local original de `Fill`, e reaplicam quando o Explorer sobrescreve o brush.
+5. **Estilo**: `Clear` usa `SolidColorBrush` transparente; `Blur`/`Acrylic` usam `AcrylicBrush` com `BackgroundSource::Backdrop` e tinta configurável.
+6. **Canal de controle**: mensagens `WM_APP` versionadas (`Hello`, `Query`, `SetStyle`, `Restore`, `HostExited`, `Reapply`) com confirmação e timeout; `tapStarted`/`unsupported` são bits da resposta.
+7. **Restauração**: ao receber `Restore`, ao trocar de modo, em rollback, no encerramento do App (watch do PID do host) ou na destruição do bridge, o helper repõe os brushes originais e libera o bloqueio de `SetWindowCompositionAttribute`, pedindo ao Explorer reaplicar o accent nativo.
+8. **Degradação**: qualquer falha de descoberta, versão, injeção ou TAP mantém o caminho DWM e nunca derruba o Explorer.
 
-Detalhes de implementação e critérios de aceite serão registrados em um ADR próprio quando o marco começar.
+Limitações atuais: o helper mantém um TAP por processo do Explorer, inicializado na thread da taskbar primária; monitores com threads de taskbar separadas continuam recebendo o accent DWM, mas não a árvore XAML dedicada. Como o módulo fica fixado no Explorer até ele reiniciar, atualizações de `PrismBar.XamlTap.dll` só entram em vigor após reiniciar o Explorer. Testes automatizados cobrem o protocolo e o caminho dos modos com fakes; a validação visual com Explorer real é manual/VM.
 
 ## 10. Decisões e alternativas
 
 - **Aplicativo único + Core em processo** em vez de serviço separado: menos superfície de ataque, sem broker residente, sem elevação; o IPC em memória mantém a fronteira testável. Ver `docs/adr/0001-single-app-in-memory-ipc.md`.
 - **JSON Schema + validação duplicada** em vez de gerar código C++ a partir de C#: simples de auditar e testar; o risco de divergência é mitigado por testes de schema e pelos mesmos fixtures.
-- **C ABI mínima** em vez de C++/WinRT no App: P/Invoke direto, ABI estável, sem necessidade de compilar C++/WinRT no App; toda a complexidade WinRT fica isolada no Core.
-- **DWM/User32 como fallback** em vez de depender só de XAML: mantém utilidade em taskbars clássicas e permite degradação segura enquanto o TAP não existe.
+- **C ABI mínima** em vez de C++/WinRT no App: P/Invoke direto, ABI estável, sem necessidade de compilar C++/WinRT no App; toda a complexidade WinRT fica isolada no Core/helper.
+- **DWM/User32 como fallback** em vez de depender só de XAML: mantém utilidade em taskbars clássicas e permite degradação segura quando o TAP/helper não está disponível.
+- **Helper com CRT estático e dependências só do sistema** em vez de CRT compartilhado: evita carregar o runtime VC++ no processo do Explorer e simplifica o deploy portátil.
+- **Um TAP por processo do Explorer** em vez de um TAP por thread de taskbar: reduz superfície e corresponde ao padrão observado em ferramentas semelhantes; múltiplas threads poderão ser suportadas em um marco futuro.

@@ -10,7 +10,7 @@
 
 namespace prism::core {
 
-inline constexpr int kSettingsSchemaVersion = 1;
+inline constexpr int kSettingsSchemaVersion = 2;
 inline constexpr std::size_t kMaxSettingsBytes = 64 * 1024;
 
 struct TaskbarSettings {

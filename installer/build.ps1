@@ -16,6 +16,7 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 $artifactsDirectory = Join-Path $repoRoot 'artifacts'
 $preset = "windows-x64-$($Configuration.ToLowerInvariant())"
 $nativeDll = Join-Path $repoRoot "build\$preset\src\PrismBar.Core\$Configuration\PrismBar.Core.dll"
+$nativeHelperDll = Join-Path (Split-Path -Parent $nativeDll) 'PrismBar.XamlTap.dll'
 $publishDirectory = Join-Path $artifactsDirectory "publish\$Runtime"
 
 function Invoke-Checked {
@@ -88,9 +89,38 @@ if (-not $SkipManaged) {
             Copy-Item -LiteralPath $nativePdb -Destination (Join-Path $publishDirectory 'PrismBar.Core.pdb') -Force
         }
         Write-Host "==> Copied PrismBar.Core.dll into $publishDirectory"
+
+        if (Test-Path -LiteralPath $nativeHelperDll) {
+            Copy-Item -LiteralPath $nativeHelperDll -Destination (Join-Path $publishDirectory 'PrismBar.XamlTap.dll') -Force
+            $helperPdb = [System.IO.Path]::ChangeExtension($nativeHelperDll, '.pdb')
+            if (Test-Path -LiteralPath $helperPdb) {
+                Copy-Item -LiteralPath $helperPdb -Destination (Join-Path $publishDirectory 'PrismBar.XamlTap.pdb') -Force
+            }
+            Write-Host "==> Copied PrismBar.XamlTap.dll into $publishDirectory"
+        }
+        else {
+            Write-Warning "XAML helper not found at $nativeHelperDll. The published app will fall back to DWM/User32 only."
+        }
     }
     else {
         Write-Warning "Native core not found at $nativeDll. The published app will require PRISMBAR_CORE_PATH or a manual copy of PrismBar.Core.dll."
+    }
+}
+
+$requiredPublishedFiles = @(
+    'PrismBar.App.exe',
+    'PrismBar.App.pri',
+    'PrismBar.Core.dll',
+    'PrismBar.XamlTap.dll',
+    'Assets\PrismBar.ico'
+)
+
+if (-not $SkipManaged) {
+    foreach ($relativePath in $requiredPublishedFiles) {
+        $fullPath = Join-Path $publishDirectory $relativePath
+        if (-not (Test-Path -LiteralPath $fullPath)) {
+            throw "Publish output is incomplete: missing '$fullPath'. WinUI apps require PrismBar.App.pri (EnableMsixTooling) and the bundled assets."
+        }
     }
 }
 

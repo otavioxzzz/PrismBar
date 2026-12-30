@@ -7,9 +7,9 @@ namespace PrismBar.Contracts;
 public static class PrismModeIds
 {
     public const string Default = "default";
-    public const string Transparent = "transparent";
+    public const string Clear = "clear";
+    public const string Blur = "blur";
     public const string Acrylic = "acrylic";
-    public const string Mica = "mica";
 
-    public static IReadOnlyList<string> All { get; } = [Default, Transparent, Acrylic, Mica];
+    public static IReadOnlyList<string> All { get; } = [Default, Clear, Blur, Acrylic];
 }

@@ -39,6 +39,7 @@ public sealed class SettingsService
             var json = File.ReadAllText(SettingsPath);
             var settings = JsonSerializer.Deserialize<PrismSettings>(json, PrismJson.Options)
                 ?? throw new JsonException("Settings document is empty.");
+            settings = PrismSettingsMigrator.Migrate(settings);
             PrismSettingsValidator.ThrowIfInvalid(settings);
             return new SettingsLoadResult(settings, null);
         }

@@ -2,6 +2,57 @@ find_package(wil CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
 find_package(cppwinrt CONFIG REQUIRED)
 
+# Helper DLL injected into explorer.exe through a thread-specific WH_CALLWNDPROC
+# hook. It hosts the XAML Diagnostics TAP and therefore must be self-contained:
+# static CRT and no dependency on other non-system DLLs.
+add_library(PrismBar.XamlTap SHARED
+    xaml_tap/xaml_tap.cpp
+    xaml_tap/xaml_tap_protocol.h
+    xaml_tap/xaml_tap.def
+)
+
+target_compile_definitions(PrismBar.XamlTap
+    PRIVATE
+        UNICODE
+        _UNICODE
+        NOMINMAX
+        WIN32_LEAN_AND_MEAN
+)
+
+target_compile_options(PrismBar.XamlTap
+    PRIVATE
+        /W4
+        /WX
+        /permissive-
+        /utf-8
+        /EHsc
+        /Zc:__cplusplus
+        /Zc:preprocessor
+        /MP
+)
+
+target_include_directories(PrismBar.XamlTap
+    PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/xaml_tap"
+)
+
+target_link_libraries(PrismBar.XamlTap
+    PRIVATE
+        WIL::WIL
+        Microsoft::CppWinRT
+        user32
+        oleaut32
+        windowsapp
+)
+
+set_target_properties(PrismBar.XamlTap PROPERTIES
+    OUTPUT_NAME "PrismBar.XamlTap"
+    PREFIX ""
+    MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
+    CXX_VISIBILITY_PRESET hidden
+    VISIBILITY_INLINES_HIDDEN YES
+)
+
 set(PRISM_CORE_IMPL_SOURCES
     src/status.cpp
     src/settings.cpp
@@ -26,6 +77,7 @@ target_include_directories(PrismBar.Core.Impl
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
     PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/src"
+        "${CMAKE_CURRENT_SOURCE_DIR}/xaml_tap"
 )
 
 target_compile_definitions(PrismBar.Core.Impl
@@ -85,6 +137,8 @@ target_link_libraries(PrismBar.Core
     PRIVATE
         PrismBar.Core.Impl
 )
+
+add_dependencies(PrismBar.Core PrismBar.XamlTap)
 
 set_target_properties(PrismBar.Core PROPERTIES
     OUTPUT_NAME "PrismBar.Core"

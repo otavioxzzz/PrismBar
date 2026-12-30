@@ -49,6 +49,35 @@ public sealed class SettingsContractTests
         Assert.Empty(PrismSettingsValidator.Validate(PrismSettings.CreateDefault()));
     }
 
+    [Fact]
+    public void MigratorMapsLegacyModeIdsAndPreservesOtherFields()
+    {
+        var legacy = PrismSettings.CreateDefault() with
+        {
+            SchemaVersion = 1,
+            ActiveMode = "transparent",
+            Taskbar = new TaskbarSettings
+            {
+                MonitorScope = MonitorScopes.Primary,
+                TintColor = "#A1B2C3",
+                TintOpacity = 0.42,
+                BlurRadius = 18.5,
+            },
+        };
+
+        var clear = PrismSettingsMigrator.Migrate(legacy);
+        Assert.Equal(PrismSettings.CurrentSchemaVersion, clear.SchemaVersion);
+        Assert.Equal(PrismModeIds.Clear, clear.ActiveMode);
+        Assert.Equal("#A1B2C3", clear.Taskbar.TintColor);
+        Assert.Equal(0.42, clear.Taskbar.TintOpacity);
+        Assert.Equal(18.5, clear.Taskbar.BlurRadius);
+        Assert.Empty(PrismSettingsValidator.Validate(clear));
+
+        var blur = PrismSettingsMigrator.Migrate(legacy with { ActiveMode = "mica" });
+        Assert.Equal(PrismModeIds.Blur, blur.ActiveMode);
+        Assert.Empty(PrismSettingsValidator.Validate(blur));
+    }
+
     [Theory]
     [InlineData("schema")]
     [InlineData("mode")]
@@ -64,7 +93,7 @@ public sealed class SettingsContractTests
         var settings = PrismSettings.CreateDefault();
         settings = mutation switch
         {
-            "schema" => settings with { SchemaVersion = 2 },
+            "schema" => settings with { SchemaVersion = 3 },
             "mode" => settings with { ActiveMode = "bogus" },
             "color" => settings with { Taskbar = settings.Taskbar with { TintColor = "202020" } },
             "opacity-high" => settings with { Taskbar = settings.Taskbar with { TintOpacity = 1.1 } },

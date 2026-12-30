@@ -187,6 +187,17 @@ Result<PrismSettings> parse_settings_json(const std::string& utf8Json) {
         settings.behavior.restoreOnExit = behavior->at("restoreOnExit").get<bool>();
         settings.behavior.followExplorerRestarts = behavior->at("followExplorerRestarts").get<bool>();
 
+        // Explicit migration from schemaVersion 1: mode IDs transparent/mica were
+        // renamed to clear/blur. All other user settings are preserved.
+        if (settings.schemaVersion == 1) {
+            if (settings.activeMode == L"transparent") {
+                settings.activeMode = L"clear";
+            } else if (settings.activeMode == L"mica") {
+                settings.activeMode = L"blur";
+            }
+            settings.schemaVersion = kSettingsSchemaVersion;
+        }
+
         if (Status status = validate_settings(settings); !status.ok()) {
             return Result<PrismSettings>(std::move(status));
         }

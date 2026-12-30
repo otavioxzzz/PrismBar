@@ -5,7 +5,13 @@ add_executable(PrismBar.Core.Tests
     registry_tests.cpp
     engine_tests.cpp
     ipc_tests.cpp
+    xaml_tap_tests.cpp
     test_support.h
+)
+
+target_include_directories(PrismBar.Core.Tests
+    PRIVATE
+        "${CMAKE_SOURCE_DIR}/src/PrismBar.Core/xaml_tap"
 )
 
 target_compile_options(PrismBar.Core.Tests

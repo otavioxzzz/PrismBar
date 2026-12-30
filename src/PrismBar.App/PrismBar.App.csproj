@@ -6,7 +6,10 @@
     <RootNamespace>PrismBar.App</RootNamespace>
     <AssemblyName>PrismBar.App</AssemblyName>
     <UseWinUI>true</UseWinUI>
-    <EnableMsixTooling>false</EnableMsixTooling>
+    <!-- Required for WinUI single-project publish tooling: builds and publishes PrismBar.App.pri
+         (and the XAML resources needed by Application.LoadComponent). The app remains unpackaged
+         because WindowsPackageType is None and WindowsAppSDKSelfContained bundles the runtime. -->
+    <EnableMsixTooling>true</EnableMsixTooling>
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <ApplicationManifest>app.manifest</ApplicationManifest>

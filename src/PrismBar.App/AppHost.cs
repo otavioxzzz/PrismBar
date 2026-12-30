@@ -60,6 +60,13 @@ internal sealed class AppHost : IDisposable
                 }
             };
             _tray.ExitRequested += (_, _) => Exit();
+            _tray.TaskbarCreated += (_, _) =>
+            {
+                if (!_shutdown && _viewModel is not null)
+                {
+                    _ = _viewModel.ReapplyAfterExplorerRestartAsync();
+                }
+            };
         }
         catch (Exception ex)
         {
@@ -71,8 +78,10 @@ internal sealed class AppHost : IDisposable
         if (!string.IsNullOrWhiteSpace(startupNotice))
         {
             _viewModel.ShowNotice(startupNotice, startupFailed ? InfoBarSeverity.Error : InfoBarSeverity.Warning);
-            _window.ShowAndActivate();
         }
+
+        // Always present the settings window on launch; closing it hides it to the tray.
+        _window.ShowAndActivate();
     }
 
     public void Dispose() => Shutdown();

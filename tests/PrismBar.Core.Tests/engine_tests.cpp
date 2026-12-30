@@ -35,22 +35,71 @@ TEST_CASE("Engine applies default mode without changing the taskbar", "[engine]"
     REQUIRE(fixture.observer.errors.empty());
 }
 
-TEST_CASE("Transparent mode applies DWM accent and reports unavailable XAML bridge", "[engine]") {
+TEST_CASE("Clear mode applies DWM accent and reports unavailable XAML bridge", "[engine]") {
     tests::EngineFixture fixture;
 
-    const Status status = fixture.engine.Apply(tests::make_settings(L"transparent", L"#112233", 0.5, 12.0));
+    const Status status = fixture.engine.Apply(tests::make_settings(L"clear", L"#112233", 0.5, 12.0));
     REQUIRE(status.ok());
 
     const EngineState state = fixture.engine.State();
-    REQUIRE(state.activeMode == L"transparent");
+    REQUIRE(state.activeMode == L"clear");
     REQUIRE(state.applied);
     REQUIRE_FALSE(state.xamlAvailable);
 
     REQUIRE(fixture.surface.events == std::vector<std::string>{"surface.restore", "surface.accent"});
+    REQUIRE(fixture.surface.lastAccentStyle == AccentStyle::TransparentGradient);
+    REQUIRE(fixture.surface.lastAccentRgb == 0x112233u);
+    REQUIRE(fixture.surface.lastAccentOpacity == 0.5);
+    REQUIRE_FALSE(fixture.surface.lastHostBackdrop);
     REQUIRE(fixture.xaml.events == std::vector<std::string>{"xaml.restore"});
     REQUIRE(fixture.xaml.applied.empty());
     REQUIRE(fixture.surface.HasChanges());
     REQUIRE(contains_log(fixture.logs, L"XAML Diagnostics bridge unavailable"));
+}
+
+TEST_CASE("Clear mode forwards the Clear backdrop to an available XAML bridge", "[engine]") {
+    tests::EngineFixture fixture;
+    fixture.xaml.available = true;
+
+    const Status status = fixture.engine.Apply(tests::make_settings(L"clear", L"#112233", 0.5, 12.0));
+    REQUIRE(status.ok());
+
+    REQUIRE(fixture.xaml.applied.size() == 1);
+    REQUIRE(fixture.xaml.applied.front().backdrop == XamlBackdrop::Clear);
+    REQUIRE(fixture.xaml.applied.front().tintRgb == 0x112233u);
+    REQUIRE(fixture.surface.lastAccentStyle == AccentStyle::TransparentGradient);
+}
+
+TEST_CASE("Blur mode applies a host-backdrop accent and XAML Blur brush", "[engine]") {
+    tests::EngineFixture fixture;
+    fixture.xaml.available = true;
+
+    const Status status = fixture.engine.Apply(tests::make_settings(L"blur", L"#112233", 0.5, 12.0));
+    REQUIRE(status.ok());
+
+    REQUIRE(fixture.surface.events == std::vector<std::string>{"surface.restore", "surface.accent"});
+    REQUIRE(fixture.surface.lastAccentStyle == AccentStyle::TransparentGradient);
+    REQUIRE(fixture.surface.lastAccentRgb == 0u);
+    REQUIRE(fixture.surface.lastAccentOpacity == 0.0);
+    REQUIRE(fixture.surface.lastHostBackdrop);
+
+    REQUIRE(fixture.xaml.events == std::vector<std::string>{"xaml.restore", "xaml.apply"});
+    REQUIRE(fixture.xaml.applied.size() == 1);
+    REQUIRE(fixture.xaml.applied.front().backdrop == XamlBackdrop::Blur);
+    REQUIRE(fixture.xaml.applied.front().tintRgb == 0x112233u);
+    REQUIRE(fixture.xaml.applied.front().tintOpacity == 0.5);
+}
+
+TEST_CASE("Blur mode falls back to the DWM blur accent when XAML is unavailable", "[engine]") {
+    tests::EngineFixture fixture;
+
+    const Status status = fixture.engine.Apply(tests::make_settings(L"blur", L"#112233", 0.5, 12.0));
+    REQUIRE(status.ok());
+
+    REQUIRE(fixture.surface.lastAccentStyle == AccentStyle::BlurBehind);
+    REQUIRE(fixture.surface.lastAccentRgb == 0x112233u);
+    REQUIRE(fixture.surface.lastAccentOpacity == 0.5);
+    REQUIRE(fixture.xaml.applied.empty());
 }
 
 TEST_CASE("Acrylic mode forwards tint and blur to an available XAML bridge", "[engine]") {
@@ -61,6 +110,9 @@ TEST_CASE("Acrylic mode forwards tint and blur to an available XAML bridge", "[e
     REQUIRE(status.ok());
 
     REQUIRE(fixture.surface.events == std::vector<std::string>{"surface.restore", "surface.accent"});
+    REQUIRE(fixture.surface.lastAccentStyle == AccentStyle::TransparentGradient);
+    REQUIRE(fixture.surface.lastAccentRgb == 0u);
+    REQUIRE(fixture.surface.lastHostBackdrop);
     REQUIRE(fixture.xaml.events == std::vector<std::string>{"xaml.restore", "xaml.apply"});
     REQUIRE(fixture.xaml.applied.size() == 1);
 
@@ -76,11 +128,23 @@ TEST_CASE("Acrylic mode forwards tint and blur to an available XAML bridge", "[e
     REQUIRE(state.xamlAvailable);
 }
 
+TEST_CASE("Acrylic mode falls back to the DWM acrylic accent when XAML is unavailable", "[engine]") {
+    tests::EngineFixture fixture;
+
+    const Status status = fixture.engine.Apply(tests::make_settings(L"acrylic", L"#112233", 0.5, 12.0));
+    REQUIRE(status.ok());
+
+    REQUIRE(fixture.surface.lastAccentStyle == AccentStyle::AcrylicBlurBehind);
+    REQUIRE(fixture.surface.lastAccentRgb == 0x112233u);
+    REQUIRE(fixture.surface.lastAccentOpacity == 0.5);
+    REQUIRE(fixture.xaml.applied.empty());
+}
+
 TEST_CASE("Switching modes always restores the previous mode before applying the next", "[engine]") {
     tests::EngineFixture fixture;
     fixture.xaml.available = true;
 
-    REQUIRE(fixture.engine.Apply(tests::make_settings(L"transparent")).ok());
+    REQUIRE(fixture.engine.Apply(tests::make_settings(L"clear")).ok());
     fixture.surface.events.clear();
     fixture.xaml.events.clear();
 
@@ -91,23 +155,10 @@ TEST_CASE("Switching modes always restores the previous mode before applying the
     REQUIRE(fixture.engine.State().activeMode == L"acrylic");
 }
 
-TEST_CASE("Mica mode applies the DWM system backdrop", "[engine]") {
-    tests::EngineFixture fixture;
-    fixture.xaml.available = true;
-
-    const Status status = fixture.engine.Apply(tests::make_settings(L"mica"));
-    REQUIRE(status.ok());
-
-    REQUIRE(fixture.surface.events == std::vector<std::string>{"surface.restore", "surface.backdrop"});
-    REQUIRE(fixture.xaml.events == std::vector<std::string>{"xaml.restore", "xaml.apply"});
-    REQUIRE(fixture.xaml.applied.size() == 1);
-    REQUIRE(fixture.xaml.applied.front().backdrop == XamlBackdrop::Mica);
-}
-
 TEST_CASE("Failed apply rolls back and re-applies the previously active mode", "[engine]") {
     tests::EngineFixture fixture;
 
-    REQUIRE(fixture.engine.Apply(tests::make_settings(L"transparent")).ok());
+    REQUIRE(fixture.engine.Apply(tests::make_settings(L"clear")).ok());
     fixture.surface.events.clear();
     fixture.xaml.events.clear();
 
@@ -120,7 +171,7 @@ TEST_CASE("Failed apply rolls back and re-applies the previously active mode", "
     REQUIRE(status.code == ErrorCode::Win32Error);
 
     const EngineState state = fixture.engine.State();
-    REQUIRE(state.activeMode == L"transparent");
+    REQUIRE(state.activeMode == L"clear");
     REQUIRE(state.applied);
     REQUIRE(fixture.surface.HasChanges());
 
@@ -135,18 +186,18 @@ TEST_CASE("Failed apply rolls back and re-applies the previously active mode", "
 
 TEST_CASE("Failed first apply leaves the engine inactive and clean", "[engine]") {
     tests::EngineFixture fixture;
-    fixture.surface.failBackdrop = true;
+    fixture.surface.accentFailure = [](AccentStyle, std::uint32_t, double) { return true; };
 
-    const Status status = fixture.engine.Apply(tests::make_settings(L"mica"));
+    const Status status = fixture.engine.Apply(tests::make_settings(L"clear"));
     REQUIRE_FALSE(status.ok());
-    REQUIRE(status.code == ErrorCode::NotSupported);
+    REQUIRE(status.code == ErrorCode::Win32Error);
 
     const EngineState state = fixture.engine.State();
     REQUIRE(state.activeMode == L"default");
     REQUIRE_FALSE(state.applied);
     REQUIRE_FALSE(fixture.surface.HasChanges());
     REQUIRE(fixture.surface.events ==
-            std::vector<std::string>{"surface.restore", "surface.backdrop", "surface.restore"});
+            std::vector<std::string>{"surface.restore", "surface.accent", "surface.restore"});
     REQUIRE(fixture.observer.errors.size() == 1);
 }
 
@@ -162,8 +213,15 @@ TEST_CASE("Unknown modes and invalid settings are rejected before touching the t
         REQUIRE_FALSE(fixture.engine.State().applied);
     }
 
+    SECTION("legacy mode id is no longer registered") {
+        const Status status = fixture.engine.Apply(tests::make_settings(L"transparent"));
+        REQUIRE_FALSE(status.ok());
+        REQUIRE(status.code == ErrorCode::ModeNotFound);
+        REQUIRE(fixture.surface.events.empty());
+    }
+
     SECTION("invalid settings") {
-        PrismSettings settings = tests::make_settings(L"transparent");
+        PrismSettings settings = tests::make_settings(L"clear");
         settings.behavior.restoreOnExit = false;
 
         const Status status = fixture.engine.Apply(settings);
@@ -179,9 +237,9 @@ TEST_CASE("XAML apply failure is reported as a non-fatal diagnostic", "[engine]"
     fixture.xaml.available = true;
     fixture.xaml.failApply = true;
 
-    const Status status = fixture.engine.Apply(tests::make_settings(L"transparent"));
+    const Status status = fixture.engine.Apply(tests::make_settings(L"clear"));
     REQUIRE(status.ok());
-    REQUIRE(fixture.engine.State().activeMode == L"transparent");
+    REQUIRE(fixture.engine.State().activeMode == L"clear");
     REQUIRE(fixture.engine.State().applied);
     REQUIRE(fixture.surface.HasChanges());
     REQUIRE(contains_log(fixture.logs, L"XAML Diagnostics apply failed"));
@@ -206,8 +264,8 @@ TEST_CASE("Restore returns to the default state and allows applying again", "[en
     REQUIRE(fixture.observer.states.back().activeMode == L"default");
     REQUIRE_FALSE(fixture.observer.states.back().applied);
 
-    REQUIRE(fixture.engine.Apply(tests::make_settings(L"transparent")).ok());
-    REQUIRE(fixture.engine.State().activeMode == L"transparent");
+    REQUIRE(fixture.engine.Apply(tests::make_settings(L"clear")).ok());
+    REQUIRE(fixture.engine.State().activeMode == L"clear");
 }
 
 TEST_CASE("Engine restores the taskbar when destroyed", "[engine]") {
@@ -230,7 +288,7 @@ TEST_CASE("Engine restores the taskbar when destroyed", "[engine]") {
 
 TEST_CASE("Shutdown is idempotent and rejects later Apply calls", "[engine]") {
     tests::EngineFixture fixture;
-    REQUIRE(fixture.engine.Apply(tests::make_settings(L"transparent")).ok());
+    REQUIRE(fixture.engine.Apply(tests::make_settings(L"clear")).ok());
 
     fixture.engine.Shutdown();
     fixture.engine.Shutdown();
@@ -241,7 +299,7 @@ TEST_CASE("Shutdown is idempotent and rejects later Apply calls", "[engine]") {
     REQUIRE_FALSE(fixture.surface.HasChanges());
 
     const std::size_t surfaceEvents = fixture.surface.events.size();
-    const Status status = fixture.engine.Apply(tests::make_settings(L"transparent"));
+    const Status status = fixture.engine.Apply(tests::make_settings(L"clear"));
     REQUIRE_FALSE(status.ok());
     REQUIRE(status.code == ErrorCode::ShuttingDown);
     REQUIRE(fixture.surface.events.size() == surfaceEvents);

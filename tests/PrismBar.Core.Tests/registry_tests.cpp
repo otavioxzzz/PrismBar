@@ -37,15 +37,17 @@ TEST_CASE("register_builtin_modes registers the four contract modes", "[registry
     const std::vector<std::wstring> ids = registry.Ids();
     REQUIRE(ids.size() == 4);
     REQUIRE(registry.Find(L"default") != nullptr);
-    REQUIRE(registry.Find(L"transparent") != nullptr);
+    REQUIRE(registry.Find(L"clear") != nullptr);
+    REQUIRE(registry.Find(L"blur") != nullptr);
     REQUIRE(registry.Find(L"acrylic") != nullptr);
-    REQUIRE(registry.Find(L"mica") != nullptr);
+    REQUIRE(registry.Find(L"transparent") == nullptr);
+    REQUIRE(registry.Find(L"mica") == nullptr);
     REQUIRE(registry.Find(L"missing") == nullptr);
 
     REQUIRE(registry.Find(L"default")->UsesXamlDiagnostics() == false);
-    REQUIRE(registry.Find(L"transparent")->UsesXamlDiagnostics() == true);
+    REQUIRE(registry.Find(L"clear")->UsesXamlDiagnostics() == true);
+    REQUIRE(registry.Find(L"blur")->UsesXamlDiagnostics() == true);
     REQUIRE(registry.Find(L"acrylic")->UsesXamlDiagnostics() == true);
-    REQUIRE(registry.Find(L"mica")->UsesXamlDiagnostics() == true);
 
     for (const auto& id : ids) {
         REQUIRE_FALSE(registry.Find(id)->DisplayName().empty());
@@ -76,11 +78,11 @@ TEST_CASE("built-in modes accept valid settings and reject invalid tint", "[regi
     TaskbarModeRegistry registry;
     register_builtin_modes(registry);
 
-    const PrismSettings valid = tests::make_settings(L"transparent");
+    const PrismSettings valid = tests::make_settings(L"clear");
     PrismSettings invalid = valid;
     invalid.taskbar.tintColor = L"not-a-color";
 
-    for (const std::wstring id : {L"default", L"transparent", L"acrylic", L"mica"}) {
+    for (const std::wstring id : {L"default", L"clear", L"blur", L"acrylic"}) {
         ITaskbarMode* mode = registry.Find(id);
         REQUIRE(mode != nullptr);
         REQUIRE(mode->Validate(valid).ok());

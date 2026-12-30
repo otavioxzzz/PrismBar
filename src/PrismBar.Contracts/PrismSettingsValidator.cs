@@ -15,6 +15,42 @@ public sealed class SettingsValidationException : Exception
 }
 
 /// <summary>
+/// Explicit, lossless migration of persisted settings from older schema versions.
+/// Version 1 used the mode identifiers <c>transparent</c> and <c>mica</c>;
+/// they map to <c>clear</c> and <c>blur</c> respectively. Every other field is
+/// preserved.
+/// </summary>
+public static class PrismSettingsMigrator
+{
+    public static PrismSettings Migrate(PrismSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        if (settings.SchemaVersion >= PrismSettings.CurrentSchemaVersion)
+        {
+            return settings;
+        }
+
+        if (settings.SchemaVersion == 1)
+        {
+            var migratedMode = settings.ActiveMode switch
+            {
+                "transparent" => PrismModeIds.Clear,
+                "mica" => PrismModeIds.Blur,
+                _ => settings.ActiveMode,
+            };
+
+            return settings with
+            {
+                SchemaVersion = PrismSettings.CurrentSchemaVersion,
+                ActiveMode = migratedMode,
+            };
+        }
+
+        return settings;
+    }
+}
+
+/// <summary>
 /// Managed mirror of <c>Schemas/settings.schema.json</c>. The native engine performs
 /// its own validation; both sides must stay equivalent.
 /// </summary>

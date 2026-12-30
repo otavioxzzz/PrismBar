@@ -19,10 +19,10 @@ public sealed partial class MainViewModel : ObservableObject
 
     public IReadOnlyList<ModeOption> Modes { get; } =
     [
-        new(PrismModeIds.Default, "Padrão do Windows", "Restaura a aparência original da barra de tarefas."),
-        new(PrismModeIds.Transparent, "Transparente", "Remove o fundo sólido e aplica um tingimento discreto."),
-        new(PrismModeIds.Acrylic, "Acrílico", "Aplica um fundo acrílico com desfoque e tingimento configuráveis."),
-        new(PrismModeIds.Mica, "Mica", "Usa o material Mica do Windows 11 (requer 22H2 ou mais recente)."),
+        new(PrismModeIds.Default, "Default", "Restaura a aparência original da barra de tarefas."),
+        new(PrismModeIds.Clear, "Clear", "Aplica um pincel transparente no fundo da barra de tarefas."),
+        new(PrismModeIds.Blur, "Blur", "Aplica AcrylicBrush com BackgroundSource::Backdrop para desfocar, sem tinta."),
+        new(PrismModeIds.Acrylic, "Acrylic", "Aplica AcrylicBrush com BackgroundSource::Backdrop e a tinta configurável."),
     ];
 
     [ObservableProperty]
@@ -33,9 +33,6 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     private double _tintOpacity = 0.65;
-
-    [ObservableProperty]
-    private double _blurRadius = 24;
 
     [ObservableProperty]
     private string _statusMessage = string.Empty;
@@ -76,8 +73,6 @@ public sealed partial class MainViewModel : ObservableObject
 
     public string TintOpacityText => TintOpacity.ToString("0.00", CultureInfo.InvariantCulture);
 
-    public string BlurRadiusText => BlurRadius.ToString("0", CultureInfo.InvariantCulture);
-
     public bool IsNotBusy => !IsBusy;
 
     public void ShowNotice(string message, InfoBarSeverity severity) => ShowStatus(message, severity);
@@ -85,8 +80,6 @@ public sealed partial class MainViewModel : ObservableObject
     partial void OnSelectedModeChanged(string value) => OnPropertyChanged(nameof(SelectedModeDescription));
 
     partial void OnTintOpacityChanged(double value) => OnPropertyChanged(nameof(TintOpacityText));
-
-    partial void OnBlurRadiusChanged(double value) => OnPropertyChanged(nameof(BlurRadiusText));
 
     partial void OnIsBusyChanged(bool value)
     {
@@ -134,6 +127,53 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// Reapplies the active visual mode after Explorer restarts (TaskbarCreated).
+    /// The native engine still believes the previous mode is active, so it is
+    /// applied again through the normal transactional command path.
+    /// </summary>
+    public async Task ReapplyAfterExplorerRestartAsync()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var state = await Task.Run(() => _core.GetState());
+            if (!state.Applied ||
+                string.Equals(state.ActiveMode, PrismModeIds.Default, StringComparison.Ordinal) ||
+                !_currentSettings.Behavior.FollowExplorerRestarts)
+            {
+                return;
+            }
+
+            var settings = _currentSettings with { ActiveMode = state.ActiveMode };
+            var applied = await Task.Run(() => _core.ApplySettings(settings));
+            _currentSettings = settings;
+            if (!string.IsNullOrWhiteSpace(applied.LastError))
+            {
+                ShowStatus($"Modo reaplicado com avisos: {applied.LastError}", InfoBarSeverity.Warning);
+            }
+            else
+            {
+                ShowStatus(
+                    $"Modo '{DisplayNameFor(settings.ActiveMode)}' reaplicado após reinício do Explorer.",
+                    InfoBarSeverity.Informational);
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowStatus($"Não foi possível reaplicar após o reinício do Explorer: {ex.Message}", InfoBarSeverity.Warning);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
     [RelayCommand(CanExecute = nameof(CanRestore))]
     private async Task RestoreAsync()
     {
@@ -164,7 +204,6 @@ public sealed partial class MainViewModel : ObservableObject
             {
                 TintColor = TintColor.Trim(),
                 TintOpacity = Math.Round(TintOpacity, 3),
-                BlurRadius = Math.Round(BlurRadius, 1),
             },
             Behavior = _currentSettings.Behavior with { RestoreOnExit = true },
         };
@@ -177,10 +216,8 @@ public sealed partial class MainViewModel : ObservableObject
             : PrismModeIds.Default;
         TintColor = settings.Taskbar.TintColor;
         TintOpacity = Math.Clamp(settings.Taskbar.TintOpacity, 0.0, 1.0);
-        BlurRadius = Math.Clamp(settings.Taskbar.BlurRadius, 0.0, 64.0);
         OnPropertyChanged(nameof(SelectedModeDescription));
         OnPropertyChanged(nameof(TintOpacityText));
-        OnPropertyChanged(nameof(BlurRadiusText));
     }
 
     private void OnCoreEvent(IpcEnvelope envelope)
