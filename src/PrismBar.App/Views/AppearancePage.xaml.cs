@@ -111,14 +111,35 @@ public sealed partial class AppearancePage : Page
             PreviewCapsule.BorderBrush = LiquidGlassPreview.CreateSpecularBrush(mode);
             PreviewCapsule.BorderThickness = new Thickness(LiquidGlassPreview.SpecularStrokeThickness);
             PreviewCapsule.CornerRadius = new CornerRadius(LiquidGlassCapsuleRadius);
-            PreviewCapsuleGloss.Background = LiquidGlassPreview.CreateTopGlossBrush(mode, opacity);
-            PreviewCapsuleGloss.CornerRadius = new CornerRadius(LiquidGlassCapsuleRadius);
+
+            // Inner bevel: Width/Height - 3.6, Margin +1.8 px, radius (Height - 3.6) / 2.
+            PreviewCapsuleBevel.Background = LiquidGlassPreview.CreateInnerBevelFillBrush();
+            PreviewCapsuleBevel.BorderBrush = LiquidGlassPreview.CreateInnerBevelStrokeBrush();
+            PreviewCapsuleBevel.BorderThickness = new Thickness(LiquidGlassPreview.InnerBevelStrokeThickness);
+            PreviewCapsuleBevel.Margin = new Thickness(LiquidGlassPreview.InnerBevelInset);
+            PreviewCapsuleBevel.CornerRadius = new CornerRadius(LiquidGlassCapsuleRadius - LiquidGlassPreview.InnerBevelInset);
+
+            // Inner glass pill around the active (first) icon.
+            PreviewActivePill.Background = LiquidGlassPreview.CreatePillFillBrush(mode);
+            PreviewActivePill.BorderBrush = LiquidGlassPreview.CreatePillStrokeBrush();
+            PreviewActivePill.BorderThickness = new Thickness(LiquidGlassPreview.PillStrokeThickness);
+            PreviewActivePill.CornerRadius = new CornerRadius(PreviewActivePill.Height / 2.0);
+            PreviewActivePill.Visibility = Visibility.Visible;
+
             PreviewCapsule.Shadow = new ThemeShadow();
             PreviewCapsule.Translation = new Vector3(0.0f, 0.0f, (float)LiquidGlassPreview.ElevationZ);
             return;
         }
 
-        PreviewCapsuleGloss.Background = new SolidColorBrush(TransparentColor);
+        PreviewCapsuleBevel.Background = new SolidColorBrush(TransparentColor);
+        PreviewCapsuleBevel.BorderBrush = new SolidColorBrush(TransparentColor);
+        PreviewCapsuleBevel.BorderThickness = new Thickness(0);
+        PreviewCapsuleBevel.Margin = new Thickness(0);
+        PreviewCapsuleBevel.CornerRadius = new CornerRadius(0);
+        PreviewActivePill.Background = new SolidColorBrush(TransparentColor);
+        PreviewActivePill.BorderBrush = new SolidColorBrush(TransparentColor);
+        PreviewActivePill.BorderThickness = new Thickness(0);
+        PreviewActivePill.Visibility = Visibility.Collapsed;
         PreviewCapsule.Shadow = null;
         PreviewCapsule.Translation = Vector3.Zero;
         PreviewTaskbarBar.Background = CreateTaskbarBrush(mode, tint, opacity);

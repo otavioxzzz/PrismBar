@@ -133,19 +133,29 @@ public sealed class JsonSchemaTests
             Assert.Contains("0% = desfoque puro", description, StringComparison.Ordinal);
             Assert.Contains("RadiusX = RadiusY = Height / 2", description, StringComparison.Ordinal);
             Assert.Contains("LinearGradientBrush diagonal no Stroke", description, StringComparison.Ordinal);
-            Assert.Contains("StrokeThickness 1.75", description, StringComparison.Ordinal);
-            Assert.Contains("5 paradas", description, StringComparison.Ordinal);
+            Assert.Contains("StrokeThickness 1.8", description, StringComparison.Ordinal);
+            Assert.Contains("bisel duplo", description, StringComparison.Ordinal);
+            Assert.Contains("BackgroundStroke", description, StringComparison.Ordinal);
+            Assert.Contains("#38000000", description, StringComparison.Ordinal);
+            Assert.Contains("#85FFFFFF", description, StringComparison.Ordinal);
+            Assert.Contains("#CCFFFFFF", description, StringComparison.Ordinal);
+            Assert.Contains("1.2 px", description, StringComparison.Ordinal);
             Assert.Contains("ThemeShadow", description, StringComparison.Ordinal);
             Assert.Contains("Translation(0, 0, 16)", description, StringComparison.Ordinal);
-            Assert.Contains("BackgroundStroke", description, StringComparison.Ordinal);
             Assert.Contains("TaskListButton", description, StringComparison.Ordinal);
             Assert.Contains("150ms ease-out", description, StringComparison.Ordinal);
         }
 
-        Assert.Contains("TintOpacity 0.00 a 0.10", lightDescription, StringComparison.Ordinal);
-        Assert.Contains("TintLuminosityOpacity 0.00 a 0.36", lightDescription, StringComparison.Ordinal);
-        Assert.Contains("TintOpacity 0.00 a 0.38", darkDescription, StringComparison.Ordinal);
-        Assert.Contains("TintLuminosityOpacity 0.00 a 0.26", darkDescription, StringComparison.Ordinal);
+        Assert.Contains("TintOpacity 0.00 a 0.06", lightDescription, StringComparison.Ordinal);
+        Assert.Contains("TintLuminosityOpacity 0.00 a 0.15", lightDescription, StringComparison.Ordinal);
+        Assert.Contains("#FFFFFF", lightDescription, StringComparison.Ordinal);
+        Assert.Contains("#40FFFFFF", lightDescription, StringComparison.Ordinal);
+        Assert.Contains("#24FFFFFF", lightDescription, StringComparison.Ordinal);
+        Assert.Contains("TintOpacity 0.00 a 0.14", darkDescription, StringComparison.Ordinal);
+        Assert.Contains("TintLuminosityOpacity 0.00 a 0.18", darkDescription, StringComparison.Ordinal);
+        Assert.Contains("#0B0E14", darkDescription, StringComparison.Ordinal);
+        Assert.Contains("#28FFFFFF", darkDescription, StringComparison.Ordinal);
+        Assert.Contains("#18FFFFFF", darkDescription, StringComparison.Ordinal);
     }
 
     [Fact]

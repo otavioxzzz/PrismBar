@@ -165,12 +165,27 @@
                   BorderThickness="0"
                   CornerRadius="22">
                   <Grid>
-                    <!--  Curved top inner gloss aligned exactly to the capsule  -->
+                    <!--  Inner bevel nested 1.8 px inside the outer specular capsule  -->
                     <Border
-                      x:Name="PreviewCapsuleGloss"
+                      x:Name="PreviewCapsuleBevel"
+                      Margin="1.8"
                       Background="Transparent"
-                      CornerRadius="22"
+                      BorderThickness="0"
+                      CornerRadius="20.2"
                       IsHitTestVisible="False" />
+                    <!--  Inner glass pill highlighting the active icon  -->
+                    <Border
+                      x:Name="PreviewActivePill"
+                      Width="46"
+                      Height="38"
+                      Margin="11,0,0,0"
+                      HorizontalAlignment="Left"
+                      VerticalAlignment="Center"
+                      Background="Transparent"
+                      BorderThickness="0"
+                      CornerRadius="19"
+                      IsHitTestVisible="False"
+                      Visibility="Collapsed" />
                     <StackPanel
                       Margin="14,0"
                       Orientation="Horizontal"
@@ -514,7 +529,7 @@
 
         <controls:SettingsCard
           Header="Opacidade e intensidade"
-          Description="Escala proporcional a partir de 0% (apenas desfoque puro): Blur usa TintOpacity até 0.65 e TintLuminosityOpacity até 0.55 (sem borda); Acrylic usa TintOpacity até 0.45 e TintLuminosityOpacity até 0.18 (borda superior de 1px); Liquid Glass (Claro) usa TintOpacity até 0.10 e TintLuminosityOpacity até 0.36; Liquid Glass (Escuro) usa TintOpacity até 0.38 e TintLuminosityOpacity até 0.26; ambos com cápsula flutuante, borda refrativa diagonal de 5 paradas (1.75 px), reflexo superior interno curvo e elevação com ThemeShadow."
+          Description="Escala proporcional a partir de 0% (apenas desfoque puro): Blur usa TintOpacity até 0.65 e TintLuminosityOpacity até 0.55 (sem borda); Acrylic usa TintOpacity até 0.45 e TintLuminosityOpacity até 0.18 (borda superior de 1px); Liquid Glass (Claro) usa tinta #FFFFFF com TintOpacity até 0.06 e TintLuminosityOpacity até 0.15; Liquid Glass (Escuro) usa tinta #0B0E14 com TintOpacity até 0.14 e TintLuminosityOpacity até 0.18; ambos com cápsula flutuante ultra-transparente, bisel duplo espesso de lente 3D (borda externa especular diagonal de 1.8 px e bisel interno de 1.0 px) e pílula de vidro interna destacando o ícone ativo."
           CornerRadius="8">
           <controls:SettingsCard.HeaderIcon>
             <FontIcon Glyph="&#xE706;" />

@@ -44,13 +44,14 @@ inline constexpr bool IsLiquidGlassMode(FillMode mode) noexcept {
 /// Blur ("progressive colored matte") reaches a velvety tintOpacity 0.65 and
 /// tintLuminosityOpacity 0.55 with no stroke; Acrylic ("crystalline glass")
 /// keeps wallpaper colors vivid with tintOpacity 0.45, tintLuminosityOpacity
-/// 0.18 and a subtle 1px illuminated top stroke. Liquid Glass keeps the tint
-/// low and the luminosity moderate so wallpaper colors refract vividly through
-/// thick glass: crystalline pearl for liquid-glass-light (tintOpacity 0.10,
-/// luminosity 0.36) and deep smoked obsidian for liquid-glass-dark
-/// (tintOpacity 0.38, luminosity 0.26), both rendered as a floating capsule
-/// with a 5-stop refractive diagonal rim, a curved top inner gloss and a
-/// ThemeShadow elevation.
+/// 0.18 and a subtle 1px illuminated top stroke. Liquid Glass keeps the body
+/// ultra-transparent so wallpaper colors pass through vivid and saturated:
+/// liquid-glass-light uses a pure white tint (#FFFFFF) with tintOpacity 0.06
+/// (about 0.04 at 65%) and tintLuminosityOpacity 0.15; liquid-glass-dark uses
+/// #0B0E14 with tintOpacity 0.14 and tintLuminosityOpacity 0.18. Both render as
+/// a floating capsule with a thick double 3D lens bevel (1.8 px diagonal
+/// specular BackgroundFill stroke plus a 1.0 px inset BackgroundStroke bevel),
+/// ThemeShadow elevation and an inner glass pill highlighting the active icon.
 struct OpticalRecipe {
     double tintOpacity{0.0};
     double tintLuminosityOpacity{0.0};
@@ -61,14 +62,19 @@ inline constexpr double kBlurTintOpacityScale = 0.65;
 inline constexpr double kBlurTintLuminosityOpacityScale = 0.55;
 inline constexpr double kAcrylicTintOpacityScale = 0.45;
 inline constexpr double kAcrylicTintLuminosityOpacityScale = 0.18;
-inline constexpr std::uint32_t kLiquidGlassLightTintRgb = 0xF2F7FFu;
-inline constexpr std::uint32_t kLiquidGlassDarkTintRgb = 0x0A0C12u;
-inline constexpr double kLiquidGlassLightTintOpacityScale = 0.10;
-inline constexpr double kLiquidGlassLightTintLuminosityOpacityScale = 0.36;
-inline constexpr double kLiquidGlassDarkTintOpacityScale = 0.38;
-inline constexpr double kLiquidGlassDarkTintLuminosityOpacityScale = 0.26;
-inline constexpr double kLiquidGlassSpecularStrokeThickness = 1.75;
+inline constexpr std::uint32_t kLiquidGlassLightTintRgb = 0xFFFFFFu;
+inline constexpr std::uint32_t kLiquidGlassDarkTintRgb = 0x0B0E14u;
+inline constexpr double kLiquidGlassLightTintOpacityScale = 0.06;
+inline constexpr double kLiquidGlassLightTintLuminosityOpacityScale = 0.15;
+inline constexpr double kLiquidGlassDarkTintOpacityScale = 0.14;
+inline constexpr double kLiquidGlassDarkTintLuminosityOpacityScale = 0.18;
+inline constexpr double kLiquidGlassSpecularStrokeThickness = 1.8;
+inline constexpr double kLiquidGlassInnerBevelStrokeThickness = 1.0;
+inline constexpr double kLiquidGlassPillStrokeThickness = 1.2;
 inline constexpr double kLiquidGlassElevationZ = 16.0;
+inline constexpr std::uint32_t kLiquidGlassPillStrokeArgb = 0xCCFFFFFFu;
+inline constexpr std::uint32_t kLiquidGlassPillFillArgbLight = 0x24FFFFFFu;
+inline constexpr std::uint32_t kLiquidGlassPillFillArgbDark = 0x18FFFFFFu;
 inline constexpr std::uint8_t kAcrylicStrokeAlpha = 0x24u;
 inline constexpr std::uint32_t kAcrylicStrokeOnLightTintArgb =
     static_cast<std::uint32_t>(kAcrylicStrokeAlpha) << 24; // Black over light tints.
@@ -89,8 +95,8 @@ inline constexpr double ClampUnit(double value) noexcept {
 /// at zero (pure blur) and scales linearly: Blur reaches tintOpacity 0.65 and
 /// tintLuminosityOpacity 0.55 with no stroke; Acrylic reaches tintOpacity 0.45
 /// and tintLuminosityOpacity 0.18 while keeping the top stroke; Liquid Glass
-/// (Claro) reaches tintOpacity 0.10 and luminosity 0.36; Liquid Glass (Escuro)
-/// reaches tintOpacity 0.38 and luminosity 0.26, both with the refractive rim.
+/// (Claro) reaches tintOpacity 0.06 and luminosity 0.15; Liquid Glass (Escuro)
+/// reaches tintOpacity 0.14 and luminosity 0.18, both with the double bevel.
 inline constexpr OpticalRecipe ComputeOpticalRecipe(FillMode mode, double sliderOpacity) noexcept {
     const double slider = ClampUnit(sliderOpacity);
     if (mode == FillMode::Blur) {
@@ -116,8 +122,8 @@ inline constexpr OpticalRecipe ComputeOpticalRecipe(FillMode mode, double slider
     return OpticalRecipe{};
 }
 
-/// Canonical glass tint for the Liquid Glass variants: crystalline light for
-/// liquid-glass-light and translucent obsidian for liquid-glass-dark.
+/// Canonical glass tint for the Liquid Glass variants: pure white for
+/// liquid-glass-light and deep blue-black for liquid-glass-dark.
 inline constexpr std::uint32_t LiquidGlassTintRgb(FillMode mode) noexcept {
     if (mode == FillMode::LiquidGlassLight) {
         return kLiquidGlassLightTintRgb;
@@ -148,16 +154,19 @@ inline constexpr double SampleGradientStops(const double* offsets,
     return values[count - 1];
 }
 
-/// Number of stops in the refractive diagonal rim (LinearGradientBrush
-/// StartPoint 0,0 -> EndPoint 1,1): top-left peak, soft intermediate
-/// reflection, transparent center, soft counter-reflection and luminous
-/// bottom-right corner.
-inline constexpr std::size_t kLiquidGlassSpecularStopCount = 5;
+/// Number of stops in the outer capsule's diagonal specular Stroke
+/// (LinearGradientBrush StartPoint 0,0 -> EndPoint 1,1): pure bright white
+/// peak at top-left, softened middle and pure bright white peak at
+/// bottom-right, producing the intense luminous arcs on both lateral curves.
+inline constexpr std::size_t kLiquidGlassSpecularStopCount = 3;
+inline constexpr std::uint32_t kLiquidGlassSpecularRgb = 0xFFFFFFu;
+inline constexpr std::uint8_t kLiquidGlassSpecularPeakAlpha = 0xF5u;
+inline constexpr std::uint8_t kLiquidGlassSpecularLightMidAlpha = 0x40u;
+inline constexpr std::uint8_t kLiquidGlassSpecularDarkMidAlpha = 0x28u;
 
-/// Diagonal refractive rim intensity (alpha 0..1) for the capsule Stroke,
-/// piecewise linear across the 5 stops. Mirrors the iOS 26 lens thickness:
-/// intense top-left peak, soft intermediate reflection, fully transparent
-/// center and luminous bottom-right counter-reflection.
+/// Diagonal specular rim intensity (alpha 0..1) for the capsule Stroke,
+/// piecewise linear across 3 stops: #F5FFFFFF peak, #40FFFFFF (Light) or
+/// #28FFFFFF (Dark) midpoint, #F5FFFFFF peak.
 inline constexpr double LiquidGlassSpecularStopAlpha(FillMode mode, double position) noexcept {
     if (!IsLiquidGlassMode(mode)) {
         return 0.0;
@@ -169,13 +178,12 @@ inline constexpr double LiquidGlassSpecularStopAlpha(FillMode mode, double posit
         t = 1.0;
     }
     const bool light = mode == FillMode::LiquidGlassLight;
-    constexpr double kOffsets[] = {0.0, 0.25, 0.5, 0.75, 1.0};
-    constexpr double kLightAlphas[] = {1.00, 0.46, 0.00, 0.34, 0.82};
-    constexpr double kDarkAlphas[] = {0.94, 0.36, 0.00, 0.26, 0.62};
-    return SampleGradientStops(kOffsets,
-                               light ? kLightAlphas : kDarkAlphas,
-                               kLiquidGlassSpecularStopCount,
-                               t);
+    constexpr double kOffsets[] = {0.0, 0.5, 1.0};
+    const double peak = static_cast<double>(kLiquidGlassSpecularPeakAlpha) / 255.0;
+    const double mid = static_cast<double>(light ? kLiquidGlassSpecularLightMidAlpha
+                                                 : kLiquidGlassSpecularDarkMidAlpha) / 255.0;
+    const double values[] = {peak, mid, peak};
+    return SampleGradientStops(kOffsets, values, kLiquidGlassSpecularStopCount, t);
 }
 
 inline constexpr std::uint8_t LiquidGlassSpecularAlpha(FillMode mode, double position) noexcept {
@@ -183,27 +191,38 @@ inline constexpr std::uint8_t LiquidGlassSpecularAlpha(FillMode mode, double pos
         (ClampUnit(LiquidGlassSpecularStopAlpha(mode, position)) * 255.0) + 0.5);
 }
 
-/// Curved top inner gloss intensity (alpha 0..1) for the capsule
-/// BackgroundStroke layer, aligned exactly to the capsule. Piecewise linear
-/// across 4 stops: bright top edge, soft falloff, transparent lower half.
-inline constexpr double LiquidGlassTopGlossAlpha(FillMode mode, double position) noexcept {
-    if (!IsLiquidGlassMode(mode)) {
-        return 0.0;
+/// Shared stop offsets for the inner double-bevel layer and inner glass pill.
+inline constexpr std::size_t kLiquidGlassBevelStopCount = 3;
+inline constexpr double kLiquidGlassBevelStopOffsets[kLiquidGlassBevelStopCount] = {0.0, 0.5, 1.0};
+
+/// Inner bevel Stroke (diagonal StartPoint 0,0 -> EndPoint 1,1):
+/// #38000000 refraction shadow at top-left, clean middle and #85FFFFFF
+/// counter-light at bottom-right.
+inline constexpr std::uint32_t kLiquidGlassInnerBevelStrokeStops[kLiquidGlassBevelStopCount] = {
+    0x38000000u,
+    0x00000000u,
+    0x85FFFFFFu,
+};
+
+/// Inner bevel Fill (vertical StartPoint 0,0 -> EndPoint 0,1):
+/// #2AFFFFFF thin shine at the top, #00FFFFFF transparent middle and
+/// #18000000 inner shadow at the bottom.
+inline constexpr std::uint32_t kLiquidGlassInnerBevelFillStops[kLiquidGlassBevelStopCount] = {
+    0x2AFFFFFFu,
+    0x00FFFFFFu,
+    0x18000000u,
+};
+
+/// Translucent elevated fill for the active-icon inner glass pill:
+/// #24FFFFFF in liquid-glass-light and #18FFFFFF in liquid-glass-dark.
+inline constexpr std::uint32_t LiquidGlassPillFillArgb(FillMode mode) noexcept {
+    if (mode == FillMode::LiquidGlassLight) {
+        return kLiquidGlassPillFillArgbLight;
     }
-    double t = position;
-    if (!(t > 0.0)) {
-        t = 0.0;
-    } else if (t > 1.0) {
-        t = 1.0;
+    if (mode == FillMode::LiquidGlassDark) {
+        return kLiquidGlassPillFillArgbDark;
     }
-    const bool light = mode == FillMode::LiquidGlassLight;
-    constexpr double kOffsets[] = {0.0, 0.30, 0.58, 1.0};
-    constexpr double kLightAlphas[] = {0.60, 0.22, 0.00, 0.00};
-    constexpr double kDarkAlphas[] = {0.48, 0.16, 0.00, 0.00};
-    return SampleGradientStops(kOffsets,
-                               light ? kLightAlphas : kDarkAlphas,
-                               4,
-                               t);
+    return 0u;
 }
 
 inline constexpr std::uint8_t ComputeFallbackAlpha(FillMode mode, double tintOpacity) noexcept {

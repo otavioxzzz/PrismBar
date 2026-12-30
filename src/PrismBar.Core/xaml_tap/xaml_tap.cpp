@@ -6,11 +6,14 @@
 // applies transparent SolidColorBrush (Clear), proportional AcrylicBrush
 // recipes with BackgroundSource::Backdrop that scale from zero (Blur =
 // progressive colored matte with no stroke, Acrylic = crystalline glass with a
-// 1px illuminated top stroke), renders the iOS 26 inspired Liquid Glass
-// capsule for liquid-glass-light/liquid-glass-dark (floating rounded capsule
-// with a 5-stop refractive diagonal rim, curved top inner gloss, ThemeShadow
-// elevation and 150 ms ease-out animation), and temporarily blocks Explorer's
-// own SetWindowCompositionAttribute calls while an effect is active.
+// 1px illuminated top stroke), renders the optical Liquid Glass capsule for
+// liquid-glass-light/liquid-glass-dark (ultra-transparent floating capsule
+// with a thick double 3D lens bevel — 1.8 px diagonal specular outer stroke
+// plus a nested 1.0 px inverted inner bevel — ThemeShadow elevation, an inner
+// glass pill tracking the focused app button with smooth 150 ms ease-out
+// animation, and a foreground WinEvent hook that only schedules refreshes),
+// and temporarily blocks Explorer's own SetWindowCompositionAttribute calls
+// while an effect is active.
 //
 // Design notes are based on the public XAML Diagnostics TAP pattern (notably
 // TranslucentTB and ClearBar, MIT). Every WinRT/XAML entry point is guarded with
@@ -67,6 +70,8 @@ constexpr wchar_t kLogFileName[] = L"PrismBar.XamlTap.log";
 constexpr DWORD kAccentPolicyAttribute = 19;
 constexpr UINT kMsgProcessTreeEvents = WM_APP + 0x57;
 constexpr UINT kMsgRefreshCapsule = WM_APP + 0x58;
+constexpr UINT_PTR kForegroundSettleTimerId = 0x4C49u;
+constexpr UINT kForegroundSettleTimerMs = 60u;
 
 struct WindowCompositionAttributeData {
     int Attribute{};
@@ -457,6 +462,24 @@ private:
         ~ApplyingGuard() { flag = false; }
     };
 
+    /// RAII owner for the foreground WinEvent hook used to refresh the inner
+    /// glass pill when the active window changes.
+    struct WinEventHook {
+        HWINEVENTHOOK handle{nullptr};
+
+        WinEventHook() = default;
+        WinEventHook(const WinEventHook&) = delete;
+        WinEventHook& operator=(const WinEventHook&) = delete;
+        ~WinEventHook() { reset(); }
+
+        void reset() noexcept {
+            if (handle != nullptr) {
+                (void)UnhookWinEvent(handle);
+                handle = nullptr;
+            }
+        }
+    };
+
     TapRuntime() = default;
     TapRuntime(const TapRuntime&) = delete;
     TapRuntime& operator=(const TapRuntime&) = delete;
@@ -549,6 +572,16 @@ private:
                     }
                     return 0;
                 }
+                if (wParam == kForegroundSettleTimerId) {
+                    (void)KillTimer(window, kForegroundSettleTimerId);
+                    if (tap::IsLiquidGlassMode(mode_)) {
+                        // Explorer updates the taskbar button visual states
+                        // asynchronously after the foreground WinEvent; one
+                        // coalesced re-check catches the settled state.
+                        refresh_capsule();
+                    }
+                    return 0;
+                }
                 return DefWindowProcW(window, message, wParam, lParam);
             }
             case kMsgProcessTreeEvents: {
@@ -589,6 +622,8 @@ private:
                 return 0;
             }
             case WM_DESTROY:
+                foregroundHook_.reset();
+                stop_foreground_settle_timer(window);
                 glass_.restore_all();
                 if (window == controlWindow_.load(std::memory_order_acquire)) {
                     controlWindow_.store(nullptr, std::memory_order_release);
@@ -629,11 +664,14 @@ private:
         // Explorer may have loaded the taskbar modules after our first scan.
         install_accent_hooks(false);
         set_accent_override(true);
+        update_foreground_hook();
         apply_all();
     }
 
     void restore_internal() noexcept {
         log_.write(L"Restore targets=%zu.", targets_.size());
+        foregroundHook_.reset();
+        stop_foreground_settle_timer(controlWindow_.load(std::memory_order_acquire));
         glassActive_.store(false, std::memory_order_release);
         capsuleRefreshPending_.store(false, std::memory_order_release);
         mode_ = tap::FillMode::Default;
@@ -648,22 +686,29 @@ private:
             return;
         }
         tap::CapsuleLayout layout{};
+        tap::PillLayout pill{};
+        bool hasPill = false;
         std::size_t buttons = 0;
         double minLeft = 0.0;
         double maxRight = 0.0;
         if (glass_.refresh_layout(controlWindow_.load(std::memory_order_acquire),
                                   true,
                                   layout,
+                                  pill,
+                                  hasPill,
                                   buttons,
                                   minLeft,
                                   maxRight)) {
-            log_.write(L"Liquid glass capsule refreshed: buttons=%zu minLeft=%.1f maxRight=%.1f left=%.1f width=%.1f radius=%.1f.",
+            log_.write(L"Liquid glass capsule refreshed: buttons=%zu minLeft=%.1f maxRight=%.1f left=%.1f width=%.1f radius=%.1f pill=%d pillLeft=%.1f pillWidth=%.1f.",
                        buttons,
                        minLeft,
                        maxRight,
                        layout.left,
                        layout.width,
-                       layout.radius);
+                       layout.radius,
+                       hasPill ? 1 : 0,
+                       pill.left,
+                       pill.width);
         } else {
             log_.write(L"Liquid glass capsule refresh pending: buttons=%zu minLeft=%.1f maxRight=%.1f.",
                        buttons,
@@ -682,22 +727,29 @@ private:
             }
             if (tap::IsLiquidGlassMode(mode_)) {
                 tap::CapsuleLayout layout{};
+                tap::PillLayout pill{};
+                bool hasPill = false;
                 std::size_t buttons = 0;
                 double minLeft = 0.0;
                 double maxRight = 0.0;
                 if (glass_.refresh_layout(controlWindow_.load(std::memory_order_acquire),
                                           true,
                                           layout,
+                                          pill,
+                                          hasPill,
                                           buttons,
                                           minLeft,
                                           maxRight)) {
-                    log_.write(L"Liquid glass capsule applied: buttons=%zu minLeft=%.1f maxRight=%.1f left=%.1f width=%.1f radius=%.1f.",
+                    log_.write(L"Liquid glass capsule applied: buttons=%zu minLeft=%.1f maxRight=%.1f left=%.1f width=%.1f radius=%.1f pill=%d pillLeft=%.1f pillWidth=%.1f.",
                                buttons,
                                minLeft,
                                maxRight,
                                layout.left,
                                layout.width,
-                               layout.radius);
+                               layout.radius,
+                               hasPill ? 1 : 0,
+                               pill.left,
+                               pill.width);
                 } else {
                     log_.write(L"Liquid glass capsule geometry pending: buttons=%zu minLeft=%.1f maxRight=%.1f (no main TaskbarFrame buttons measured).",
                                buttons,
@@ -721,6 +773,70 @@ private:
                 capsuleRefreshPending_.store(false, std::memory_order_release);
             }
         } catch (...) {
+        }
+    }
+
+    void stop_foreground_settle_timer(HWND window) noexcept {
+        if (window != nullptr) {
+            (void)KillTimer(window, kForegroundSettleTimerId);
+        }
+    }
+
+    void schedule_foreground_settle_timer() noexcept {
+        try {
+            const HWND window = controlWindow_.load(std::memory_order_acquire);
+            if (window != nullptr) {
+                (void)SetTimer(window, kForegroundSettleTimerId, kForegroundSettleTimerMs, nullptr);
+            }
+        } catch (...) {
+        }
+    }
+
+    static void CALLBACK foreground_event_proc(HWINEVENTHOOK,
+                                                DWORD event,
+                                                HWND,
+                                                LONG idObject,
+                                                LONG idChild,
+                                                DWORD,
+                                                DWORD) noexcept {
+        try {
+            if (event == EVENT_SYSTEM_FOREGROUND && idObject == OBJID_WINDOW &&
+                idChild == CHILDID_SELF) {
+                TapRuntime& runtime = instance();
+                if (runtime.glassActive_.load(std::memory_order_acquire)) {
+                    // Only schedules coalesced work for the UI thread; no XAML
+                    // access happens inside the WinEvent callback.
+                    runtime.request_capsule_refresh();
+                    runtime.schedule_foreground_settle_timer();
+                }
+            }
+        } catch (...) {
+        }
+    }
+
+    void update_foreground_hook() noexcept {
+        try {
+            if (!tap_started_ || !tap::IsLiquidGlassMode(mode_)) {
+                foregroundHook_.reset();
+                return;
+            }
+            if (foregroundHook_.handle != nullptr) {
+                return;
+            }
+            const HWINEVENTHOOK hook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND,
+                                                       EVENT_SYSTEM_FOREGROUND,
+                                                       nullptr,
+                                                       &TapRuntime::foreground_event_proc,
+                                                       0,
+                                                       0,
+                                                       WINEVENT_OUTOFCONTEXT);
+            if (hook != nullptr) {
+                foregroundHook_.handle = hook;
+            } else {
+                log_.write(L"SetWinEventHook(EVENT_SYSTEM_FOREGROUND) failed (error %lu).", GetLastError());
+            }
+        } catch (...) {
+            log_.write(L"update_foreground_hook threw unexpectedly.");
         }
     }
 
@@ -988,6 +1104,7 @@ private:
             if (tap_started_ && mode_ != tap::FillMode::Default) {
                 install_accent_hooks(false);
                 set_accent_override(true);
+                update_foreground_hook();
                 apply_all();
             }
         } catch (...) {
@@ -1163,6 +1280,7 @@ private:
     tap::LiquidGlassRenderer glass_;
     std::atomic<bool> glassActive_{false};
     std::atomic<bool> capsuleRefreshPending_{false};
+    WinEventHook foregroundHook_;
 
     std::mutex queueMutex_;
     std::vector<PendingTreeEvent> pendingEvents_;

@@ -154,7 +154,7 @@ TEST_CASE("Fallback alpha follows effective tint opacity") {
     REQUIRE(ComputeFallbackAlpha(FillMode::Clear, 0.90) == 0);
 }
 
-TEST_CASE("Liquid Glass optical recipes scale from zero with refractive tint and moderate luminosity") {
+TEST_CASE("Liquid Glass optical recipes scale from zero with ultra-transparent tint") {
     REQUIRE(IsLiquidGlassMode(FillMode::LiquidGlassLight));
     REQUIRE(IsLiquidGlassMode(FillMode::LiquidGlassDark));
     REQUIRE_FALSE(IsLiquidGlassMode(FillMode::Default));
@@ -165,8 +165,12 @@ TEST_CASE("Liquid Glass optical recipes scale from zero with refractive tint and
     REQUIRE(LiquidGlassTintRgb(FillMode::LiquidGlassLight) == kLiquidGlassLightTintRgb);
     REQUIRE(LiquidGlassTintRgb(FillMode::LiquidGlassDark) == kLiquidGlassDarkTintRgb);
     REQUIRE(LiquidGlassTintRgb(FillMode::Acrylic) == 0u);
+    REQUIRE(kLiquidGlassLightTintRgb == 0xFFFFFFu);
+    REQUIRE(kLiquidGlassDarkTintRgb == 0x0B0E14u);
 
-    REQUIRE(kLiquidGlassSpecularStrokeThickness == 1.75);
+    REQUIRE(kLiquidGlassSpecularStrokeThickness == 1.8);
+    REQUIRE(kLiquidGlassInnerBevelStrokeThickness == 1.0);
+    REQUIRE(kLiquidGlassPillStrokeThickness == 1.2);
     REQUIRE(kLiquidGlassElevationZ == 16.0);
 
     for (const FillMode mode : {FillMode::LiquidGlassLight, FillMode::LiquidGlassDark}) {
@@ -186,31 +190,39 @@ TEST_CASE("Liquid Glass optical recipes scale from zero with refractive tint and
     }
 
     const OpticalRecipe lightMid = ComputeOpticalRecipe(FillMode::LiquidGlassLight, 0.5);
-    REQUIRE(std::abs(lightMid.tintOpacity - 0.05) <= 1e-9);
-    REQUIRE(std::abs(lightMid.tintLuminosityOpacity - 0.18) <= 1e-9);
+    REQUIRE(std::abs(lightMid.tintOpacity - 0.03) <= 1e-9);
+    REQUIRE(std::abs(lightMid.tintLuminosityOpacity - 0.075) <= 1e-9);
     REQUIRE(lightMid.usesStroke);
 
+    const OpticalRecipe lightSixtyFive = ComputeOpticalRecipe(FillMode::LiquidGlassLight, 0.65);
+    REQUIRE(std::abs(lightSixtyFive.tintOpacity - 0.039) <= 1e-9);
+    REQUIRE(std::abs(lightSixtyFive.tintLuminosityOpacity - 0.0975) <= 1e-9);
+
     const OpticalRecipe lightFull = ComputeOpticalRecipe(FillMode::LiquidGlassLight, 1.0);
-    REQUIRE(std::abs(lightFull.tintOpacity - 0.10) <= 1e-9);
-    REQUIRE(std::abs(lightFull.tintLuminosityOpacity - 0.36) <= 1e-9);
+    REQUIRE(std::abs(lightFull.tintOpacity - 0.06) <= 1e-9);
+    REQUIRE(std::abs(lightFull.tintLuminosityOpacity - 0.15) <= 1e-9);
     REQUIRE(lightFull.usesStroke);
 
     const OpticalRecipe darkMid = ComputeOpticalRecipe(FillMode::LiquidGlassDark, 0.5);
-    REQUIRE(std::abs(darkMid.tintOpacity - 0.19) <= 1e-9);
-    REQUIRE(std::abs(darkMid.tintLuminosityOpacity - 0.13) <= 1e-9);
+    REQUIRE(std::abs(darkMid.tintOpacity - 0.07) <= 1e-9);
+    REQUIRE(std::abs(darkMid.tintLuminosityOpacity - 0.09) <= 1e-9);
     REQUIRE(darkMid.usesStroke);
 
     const OpticalRecipe darkFull = ComputeOpticalRecipe(FillMode::LiquidGlassDark, 4.0);
-    REQUIRE(std::abs(darkFull.tintOpacity - 0.38) <= 1e-9);
-    REQUIRE(std::abs(darkFull.tintLuminosityOpacity - 0.26) <= 1e-9);
+    REQUIRE(std::abs(darkFull.tintOpacity - 0.14) <= 1e-9);
+    REQUIRE(std::abs(darkFull.tintLuminosityOpacity - 0.18) <= 1e-9);
     REQUIRE(darkFull.usesStroke);
 
-    REQUIRE(ComputeFallbackAlpha(FillMode::LiquidGlassLight, lightFull.tintOpacity) == 26);
-    REQUIRE(ComputeFallbackAlpha(FillMode::LiquidGlassDark, darkFull.tintOpacity) == 97);
+    REQUIRE(ComputeFallbackAlpha(FillMode::LiquidGlassLight, lightFull.tintOpacity) == 15);
+    REQUIRE(ComputeFallbackAlpha(FillMode::LiquidGlassDark, darkFull.tintOpacity) == 36);
 }
 
-TEST_CASE("Liquid Glass refractive rim has five high-contrast stops with a transparent center") {
-    REQUIRE(kLiquidGlassSpecularStopCount == 5);
+TEST_CASE("Liquid Glass outer specular rim peaks on both corners and softens in the middle") {
+    REQUIRE(kLiquidGlassSpecularStopCount == 3);
+    REQUIRE(kLiquidGlassSpecularRgb == 0xFFFFFFu);
+    REQUIRE(kLiquidGlassSpecularPeakAlpha == 0xF5u);
+    REQUIRE(kLiquidGlassSpecularLightMidAlpha == 0x40u);
+    REQUIRE(kLiquidGlassSpecularDarkMidAlpha == 0x28u);
 
     for (const FillMode mode : {FillMode::LiquidGlassLight, FillMode::LiquidGlassDark}) {
         const std::uint8_t topLeft = LiquidGlassSpecularAlpha(mode, 0.0);
@@ -219,51 +231,114 @@ TEST_CASE("Liquid Glass refractive rim has five high-contrast stops with a trans
         const std::uint8_t lowerMid = LiquidGlassSpecularAlpha(mode, 0.75);
         const std::uint8_t bottomRight = LiquidGlassSpecularAlpha(mode, 1.0);
 
+        REQUIRE(topLeft == 0xF5);
+        REQUIRE(bottomRight == 0xF5);
         REQUIRE(topLeft > upperMid);
         REQUIRE(upperMid > center);
-        REQUIRE(center == 0);
         REQUIRE(lowerMid > center);
         REQUIRE(bottomRight > lowerMid);
-        REQUIRE(topLeft > bottomRight);
+        REQUIRE(topLeft == bottomRight);
+        REQUIRE(upperMid == lowerMid);
         REQUIRE(LiquidGlassSpecularAlpha(mode, -1.0) == topLeft);
         REQUIRE(LiquidGlassSpecularAlpha(mode, 2.0) == bottomRight);
     }
 
-    REQUIRE(LiquidGlassSpecularAlpha(FillMode::LiquidGlassLight, 0.0) >
+    REQUIRE(LiquidGlassSpecularAlpha(FillMode::LiquidGlassLight, 0.0) ==
             LiquidGlassSpecularAlpha(FillMode::LiquidGlassDark, 0.0));
+    REQUIRE(LiquidGlassSpecularAlpha(FillMode::LiquidGlassLight, 0.5) == 0x40);
+    REQUIRE(LiquidGlassSpecularAlpha(FillMode::LiquidGlassDark, 0.5) == 0x28);
     REQUIRE(LiquidGlassSpecularAlpha(FillMode::LiquidGlassLight, 0.25) >
             LiquidGlassSpecularAlpha(FillMode::LiquidGlassDark, 0.25));
-    REQUIRE(LiquidGlassSpecularAlpha(FillMode::LiquidGlassLight, 0.5) ==
-            LiquidGlassSpecularAlpha(FillMode::LiquidGlassDark, 0.5));
     REQUIRE(LiquidGlassSpecularAlpha(FillMode::LiquidGlassLight, 0.75) >
             LiquidGlassSpecularAlpha(FillMode::LiquidGlassDark, 0.75));
-    REQUIRE(LiquidGlassSpecularAlpha(FillMode::LiquidGlassLight, 1.0) >
+    REQUIRE(LiquidGlassSpecularAlpha(FillMode::LiquidGlassLight, 1.0) ==
             LiquidGlassSpecularAlpha(FillMode::LiquidGlassDark, 1.0));
     REQUIRE(LiquidGlassSpecularAlpha(FillMode::Acrylic, 0.0) == 0);
     REQUIRE(LiquidGlassSpecularAlpha(FillMode::Default, 0.5) == 0);
 }
 
-TEST_CASE("Liquid Glass top inner gloss fades from a bright top edge to transparent") {
-    for (const FillMode mode : {FillMode::LiquidGlassLight, FillMode::LiquidGlassDark}) {
-        const double top = LiquidGlassTopGlossAlpha(mode, 0.0);
-        const double upper = LiquidGlassTopGlossAlpha(mode, 0.30);
-        const double lower = LiquidGlassTopGlossAlpha(mode, 0.58);
-        const double bottom = LiquidGlassTopGlossAlpha(mode, 1.0);
+TEST_CASE("Liquid Glass inner bevel defines inverted stroke and vertical fill stops") {
+    REQUIRE(kLiquidGlassBevelStopCount == 3);
+    REQUIRE(kLiquidGlassBevelStopOffsets[0] == 0.0);
+    REQUIRE(kLiquidGlassBevelStopOffsets[1] == 0.5);
+    REQUIRE(kLiquidGlassBevelStopOffsets[2] == 1.0);
 
-        REQUIRE(top > upper);
-        REQUIRE(upper > lower);
-        REQUIRE(lower == 0.0);
-        REQUIRE(bottom == 0.0);
-        REQUIRE(LiquidGlassTopGlossAlpha(mode, -1.0) == top);
-        REQUIRE(LiquidGlassTopGlossAlpha(mode, 2.0) == bottom);
-    }
+    REQUIRE(kLiquidGlassInnerBevelStrokeStops[0] == 0x38000000u);
+    REQUIRE(kLiquidGlassInnerBevelStrokeStops[1] == 0x00000000u);
+    REQUIRE(kLiquidGlassInnerBevelStrokeStops[2] == 0x85FFFFFFu);
 
-    REQUIRE(LiquidGlassTopGlossAlpha(FillMode::LiquidGlassLight, 0.0) >
-            LiquidGlassTopGlossAlpha(FillMode::LiquidGlassDark, 0.0));
-    REQUIRE(LiquidGlassTopGlossAlpha(FillMode::LiquidGlassLight, 0.30) >
-            LiquidGlassTopGlossAlpha(FillMode::LiquidGlassDark, 0.30));
-    REQUIRE(LiquidGlassTopGlossAlpha(FillMode::Acrylic, 0.0) == 0.0);
-    REQUIRE(LiquidGlassTopGlossAlpha(FillMode::Default, 0.0) == 0.0);
+    REQUIRE(kLiquidGlassInnerBevelFillStops[0] == 0x2AFFFFFFu);
+    REQUIRE(kLiquidGlassInnerBevelFillStops[1] == 0x00FFFFFFu);
+    REQUIRE(kLiquidGlassInnerBevelFillStops[2] == 0x18000000u);
+
+    REQUIRE(kLiquidGlassPillStrokeArgb == 0xCCFFFFFFu);
+    REQUIRE(LiquidGlassPillFillArgb(FillMode::LiquidGlassLight) == 0x24FFFFFFu);
+    REQUIRE(LiquidGlassPillFillArgb(FillMode::LiquidGlassLight) == kLiquidGlassPillFillArgbLight);
+    REQUIRE(LiquidGlassPillFillArgb(FillMode::LiquidGlassDark) == 0x18FFFFFFu);
+    REQUIRE(LiquidGlassPillFillArgb(FillMode::LiquidGlassDark) == kLiquidGlassPillFillArgbDark);
+    REQUIRE(LiquidGlassPillFillArgb(FillMode::Acrylic) == 0u);
+    REQUIRE(LiquidGlassPillFillArgb(FillMode::Default) == 0u);
+}
+
+TEST_CASE("Liquid Glass inner bevel sits 1.8 px inside the outer capsule") {
+    REQUIRE(kLiquidGlassInnerBevelInset == 1.8);
+    REQUIRE(kLiquidGlassPillInset == 3.0);
+
+    const CapsuleLayout outer{788.0, 4.0, 344.0, 40.0, 20.0, 4.0};
+    const CapsuleLayout inner = ComputeInnerBevelLayout(outer);
+    REQUIRE(std::abs(inner.width - 340.4) <= 1e-9);
+    REQUIRE(std::abs(inner.height - 36.4) <= 1e-9);
+    REQUIRE(std::abs(inner.left - 789.8) <= 1e-9);
+    REQUIRE(std::abs(inner.top - 5.8) <= 1e-9);
+    REQUIRE(std::abs(inner.bottom - 5.8) <= 1e-9);
+    REQUIRE(std::abs(inner.radius - 18.2) <= 1e-9);
+    REQUIRE(std::abs(inner.radius - (inner.height / 2.0)) <= 1e-9);
+
+    const CapsuleLayout noInset = ComputeInnerBevelLayout(outer, -1.0);
+    REQUIRE(std::abs(noInset.width - outer.width) <= 1e-9);
+    REQUIRE(std::abs(noInset.height - outer.height) <= 1e-9);
+    REQUIRE(std::abs(noInset.radius - outer.radius) <= 1e-9);
+
+    REQUIRE(ComputeInnerBevelLayout(CapsuleLayout{}).width == 0.0);
+    REQUIRE(ComputeInnerBevelLayout(CapsuleLayout{0.0, 0.0, 3.0, 3.0, 1.5, 0.0}).width == 0.0);
+}
+
+TEST_CASE("Liquid Glass inner pill hugs the active button inside the capsule") {
+    const CapsuleLayout capsule{788.0, 4.0, 344.0, 40.0, 20.0, 4.0};
+    const PillLayout pill = ComputePillLayout(capsule, 800.0, 848.0);
+    REQUIRE(std::abs(pill.left - 800.0) <= 1e-9);
+    REQUIRE(std::abs(pill.top - 7.0) <= 1e-9);
+    REQUIRE(std::abs(pill.bottom - 7.0) <= 1e-9);
+    REQUIRE(std::abs(pill.height - 34.0) <= 1e-9);
+    REQUIRE(std::abs(pill.width - 48.0) <= 1e-9);
+    REQUIRE(std::abs(pill.radius - 17.0) <= 1e-9);
+    REQUIRE(std::abs(pill.radius - (pill.height / 2.0)) <= 1e-9);
+    REQUIRE(IsUsablePill(pill));
+
+    const PillLayout leftEdge = ComputePillLayout(capsule, 780.0, 820.0);
+    REQUIRE(std::abs(leftEdge.left - 791.0) <= 1e-9);
+    REQUIRE(std::abs(leftEdge.width - 40.0) <= 1e-9);
+
+    const PillLayout rightEdge = ComputePillLayout(capsule, 1140.0, 1180.0);
+    REQUIRE(std::abs((rightEdge.left + rightEdge.width) - (capsule.left + capsule.width - 3.0)) <= 1e-9);
+
+    const PillLayout clamped = ComputePillLayout(capsule, 700.0, 1200.0);
+    REQUIRE(std::abs(clamped.width - (capsule.width - 6.0)) <= 1e-9);
+    REQUIRE(std::abs(clamped.left - (capsule.left + 3.0)) <= 1e-9);
+
+    REQUIRE_FALSE(IsUsablePill(ComputePillLayout(capsule, 800.0, 800.0)));
+    REQUIRE_FALSE(IsUsablePill(ComputePillLayout(capsule, 900.0, 800.0)));
+    REQUIRE_FALSE(IsUsablePill(
+        ComputePillLayout(capsule, std::numeric_limits<double>::quiet_NaN(), 848.0)));
+    REQUIRE_FALSE(IsUsablePill(ComputePillLayout(CapsuleLayout{}, 800.0, 848.0)));
+
+    const PillLayout from{800.0, 7.0, 48.0, 34.0, 17.0, 7.0};
+    const PillLayout to{852.0, 7.0, 48.0, 34.0, 17.0, 7.0};
+    const PillLayout midpoint = InterpolatePillLayout(from, to, 0.5);
+    REQUIRE(std::abs(midpoint.left - 845.5) <= 1e-9);
+    REQUIRE(std::abs(midpoint.width - 48.0) <= 1e-9);
+    REQUIRE(std::abs(midpoint.radius - 17.0) <= 1e-9);
+    REQUIRE(InterpolatePillLayout(from, to, 1.0).left == to.left);
 }
 
 TEST_CASE("Capsule layout hugs measured icons with 12px padding, floating margin and half-height radius") {
@@ -366,6 +441,39 @@ TEST_CASE("Taskbar class rules classify center buttons and system tray markers")
     REQUIRE(IsTaskbarButtonClass(L"Taskbar.ClockButton"));
     REQUIRE_FALSE(IsTaskbarButtonClass(L"Taskbar.TaskbarFrame"));
     REQUIRE_FALSE(IsTaskbarButtonClass(L"Taskbar.TaskListButtonPanel"));
+
+    REQUIRE(IsTaskListButtonClass(L"Taskbar.TaskListButton"));
+    REQUIRE(IsTaskListButtonClass(L"TaskListButton"));
+    REQUIRE_FALSE(IsTaskListButtonClass(L"Taskbar.ExperienceToggleButton"));
+    REQUIRE_FALSE(IsTaskListButtonClass(L"Taskbar.TaskListButtonPanel"));
+    REQUIRE_FALSE(IsTaskListButtonClass(L"Taskbar.ClockButton"));
+
+    REQUIRE(StartsWithIgnoreCase(L"ActiveNormal", L"active"));
+    REQUIRE_FALSE(StartsWithIgnoreCase(L"InactiveNormal", L"Active"));
+    REQUIRE(EqualsIgnoreCase(L"CommonStates", L"commonstates"));
+    REQUIRE_FALSE(EqualsIgnoreCase(L"CommonStates", L"CommonState"));
+
+    REQUIRE(IsActiveTaskbarVisualState(L"RunningIndicatorStates", L"ActiveRunningIndicator"));
+    REQUIRE_FALSE(IsActiveTaskbarVisualState(L"RunningIndicatorStates", L"InactiveRunningIndicator"));
+    REQUIRE_FALSE(IsActiveTaskbarVisualState(L"RunningIndicatorStates", L"NoRunningIndicator"));
+    REQUIRE_FALSE(IsActiveTaskbarVisualState(L"RunningIndicatorStates", L"ActiveNormal"));
+
+    REQUIRE(IsActiveCommonState(L"ActiveNormal"));
+    REQUIRE(IsActiveCommonState(L"ActivePointerOver"));
+    REQUIRE(IsActiveCommonState(L"ActivePressed"));
+    REQUIRE_FALSE(IsActiveCommonState(L"InactiveNormal"));
+    REQUIRE_FALSE(IsActiveCommonState(L"InactivePointerOver"));
+    REQUIRE_FALSE(IsActiveCommonState(L"ActiveRunningIndicator"));
+    REQUIRE_FALSE(IsActiveCommonState(L""));
+
+    REQUIRE(IsActiveTaskbarVisualState(L"CommonStates", L"ActiveNormal"));
+    REQUIRE(IsActiveTaskbarVisualState(L"CommonStates", L"ActivePressed"));
+    REQUIRE_FALSE(IsActiveTaskbarVisualState(L"CommonStates", L"InactiveNormal"));
+    REQUIRE_FALSE(IsActiveTaskbarVisualState(L"CommonStates", L"ActiveRunningIndicator"));
+    REQUIRE_FALSE(IsActiveTaskbarVisualState(L"OtherStates", L"ActiveNormal"));
+    REQUIRE_FALSE(IsActiveTaskbarVisualState(L"", L""));
+    REQUIRE(IsActiveRunningIndicatorState(L"ActiveRunningIndicator"));
+    REQUIRE_FALSE(IsActiveRunningIndicatorState(L"InactiveRunningIndicator"));
 
     REQUIRE(IsWithinTaskbarFrame(784.0, 1137.0, 1920.0));
     REQUIRE(IsWithinTaskbarFrame(0.0, 44.0, 1920.0));

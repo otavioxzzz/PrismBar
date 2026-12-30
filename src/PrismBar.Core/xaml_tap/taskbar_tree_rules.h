@@ -41,6 +41,17 @@ inline bool EndsWithIgnoreCase(std::wstring_view value, std::wstring_view suffix
     return ContainsIgnoreCase(value.substr(value.size() - suffix.size()), suffix);
 }
 
+inline bool StartsWithIgnoreCase(std::wstring_view value, std::wstring_view prefix) noexcept {
+    if (value.size() < prefix.size()) {
+        return false;
+    }
+    return ContainsIgnoreCase(value.substr(0, prefix.size()), prefix);
+}
+
+inline bool EqualsIgnoreCase(std::wstring_view left, std::wstring_view right) noexcept {
+    return left.size() == right.size() && ContainsIgnoreCase(left, right);
+}
+
 /// Thumbnail previews, flyouts, popups and menus can host their own
 /// BackgroundFill/BackgroundStroke elements; they must never be treated as the
 /// main taskbar.
@@ -77,6 +88,38 @@ inline bool IsTaskbarCenterButtonClass(std::wstring_view className) noexcept {
 /// Windows update. Matches runtime classes whose name ends with "Button".
 inline bool IsTaskbarButtonClass(std::wstring_view className) noexcept {
     return EndsWithIgnoreCase(className, L"Button");
+}
+
+/// App buttons in the central task list (Taskbar.TaskListButton). Used to
+/// identify the focused app button through its taskbar visual states.
+inline bool IsTaskListButtonClass(std::wstring_view className) noexcept {
+    return EndsWithIgnoreCase(className, L"TaskListButton");
+}
+
+/// WinUI taskbar app buttons expose the foreground window through two visual
+/// state groups: RunningIndicatorStates (ActiveRunningIndicator versus
+/// InactiveRunningIndicator / NoRunningIndicator) and CommonStates
+/// (ActiveNormal / ActivePointerOver / ActivePressed versus Inactive*).
+/// Only an explicit active state highlights the inner glass pill; anything
+/// else fails closed to "no active button".
+inline bool IsActiveRunningIndicatorState(std::wstring_view stateName) noexcept {
+    return EqualsIgnoreCase(stateName, L"ActiveRunningIndicator");
+}
+
+inline bool IsActiveCommonState(std::wstring_view stateName) noexcept {
+    return StartsWithIgnoreCase(stateName, L"Active") &&
+           !StartsWithIgnoreCase(stateName, L"ActiveRunningIndicator");
+}
+
+inline bool IsActiveTaskbarVisualState(std::wstring_view groupName,
+                                       std::wstring_view stateName) noexcept {
+    if (EqualsIgnoreCase(groupName, L"RunningIndicatorStates")) {
+        return IsActiveRunningIndicatorState(stateName);
+    }
+    if (EqualsIgnoreCase(groupName, L"CommonStates")) {
+        return IsActiveCommonState(stateName);
+    }
+    return false;
 }
 
 /// A closing/recycled button can remain briefly in the tree with an off-screen
