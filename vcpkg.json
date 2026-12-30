@@ -1,0 +1,13 @@
+{
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
+  "name": "prismbar",
+  "version-string": "0.1.0",
+  "description": "PrismBar native core dependencies (Windows taskbar customization engine).",
+  "builtin-baseline": "2286dbe05feeedd2b5b9961eaec3479548343dc2",
+  "dependencies": [
+    "wil",
+    "nlohmann-json",
+    "cppwinrt",
+    "catch2"
+  ]
+}

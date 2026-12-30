@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>PrismBar.Contracts</RootNamespace>
+    <AssemblyName>PrismBar.Contracts</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Content Include="Schemas\**\*.json" CopyToOutputDirectory="PreserveNewest" Link="Schemas\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Content Include="defaults\**\*.json" CopyToOutputDirectory="PreserveNewest" Link="defaults\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

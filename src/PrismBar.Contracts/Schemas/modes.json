@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "modes": [
+    {
+      "id": "default",
+      "displayName": "Padrão do Windows",
+      "description": "Restaura a aparência original da barra de tarefas.",
+      "usesXamlDiagnostics": false,
+      "supportsTint": false
+    },
+    {
+      "id": "transparent",
+      "displayName": "Transparente",
+      "description": "Remove o fundo sólido e aplica um tingimento discreto.",
+      "usesXamlDiagnostics": true,
+      "supportsTint": true
+    },
+    {
+      "id": "acrylic",
+      "displayName": "Acrílico",
+      "description": "Aplica um fundo acrílico com desfoque e tingimento configuráveis.",
+      "usesXamlDiagnostics": true,
+      "supportsTint": true
+    },
+    {
+      "id": "mica",
+      "displayName": "Mica",
+      "description": "Usa o material Mica do Windows 11 (requer 22H2 ou mais recente).",
+      "usesXamlDiagnostics": true,
+      "supportsTint": true
+    }
+  ]
+}

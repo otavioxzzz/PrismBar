@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "activeMode": "default",
+  "taskbar": {
+    "monitorScope": "all",
+    "tintColor": "#202020",
+    "tintOpacity": 0.65,
+    "blurRadius": 24
+  },
+  "behavior": {
+    "applyOnStartup": true,
+    "restoreOnExit": true,
+    "followExplorerRestarts": true
+  }
+}

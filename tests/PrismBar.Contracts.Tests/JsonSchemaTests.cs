@@ -1,0 +1,116 @@
+using System.Collections.Concurrent;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Json.Schema;
+
+namespace PrismBar.Contracts.Tests;
+
+public sealed class JsonSchemaTests
+{
+    // JsonSchema.Net registers schemas by $id in a global registry, so each schema
+    // file must be loaded at most once per test process.
+    private static readonly ConcurrentDictionary<string, JsonSchema> SchemaCache = new(StringComparer.OrdinalIgnoreCase);
+
+    private static string SchemaPath(string name) => Path.Combine(AppContext.BaseDirectory, "Schemas", name);
+
+    private static JsonSchema LoadSchema(string name) =>
+        SchemaCache.GetOrAdd(name, static key => JsonSchema.FromFile(SchemaPath(key)));
+
+    private static void AssertValid(JsonSchema schema, string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        var results = schema.Evaluate(document.RootElement);
+        Assert.True(results.IsValid, $"Expected valid document: {json}");
+    }
+
+    private static void AssertInvalid(JsonSchema schema, string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        var results = schema.Evaluate(document.RootElement);
+        Assert.False(results.IsValid, $"Expected invalid document: {json}");
+    }
+
+    [Fact]
+    public void DefaultSettingsConformToSettingsSchema()
+    {
+        var schema = LoadSchema("settings.schema.json");
+        var defaultJson = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "defaults", "settings.default.json"));
+
+        AssertValid(schema, defaultJson);
+
+        var serialized = JsonSerializer.Serialize(PrismSettings.CreateDefault(), PrismJson.Options);
+        AssertValid(schema, serialized);
+    }
+
+    [Fact]
+    public void SettingsSchemaRejectsLegacyOrUnsafeDocuments()
+    {
+        var schema = LoadSchema("settings.schema.json");
+        var valid = JsonSerializer.Serialize(PrismSettings.CreateDefault(), PrismJson.Options);
+
+        AssertInvalid(schema, valid.Replace("\"restoreOnExit\":true", "\"restoreOnExit\":false", StringComparison.Ordinal));
+        AssertInvalid(schema, valid.Replace("\"activeMode\":\"default\"", "\"activeMode\":\"legacy\"", StringComparison.Ordinal));
+        AssertInvalid(schema, valid.Replace("\"tintColor\":\"#202020\"", "\"tintColor\":\"red\"", StringComparison.Ordinal));
+
+        var withUnknownProperty = JsonNode.Parse(valid)!.AsObject();
+        withUnknownProperty["iniPath"] = "prismbar.ini";
+        AssertInvalid(schema, withUnknownProperty.ToJsonString());
+    }
+
+    [Fact]
+    public void ModesCatalogMatchesCanonicalModeIds()
+    {
+        var catalogPath = SchemaPath("modes.json");
+        var catalog = JsonNode.Parse(File.ReadAllText(catalogPath))!.AsObject();
+        var modes = catalog["modes"]!.AsArray();
+
+        var catalogIds = modes.Select(mode => mode!["id"]!.GetValue<string>()).ToArray();
+        Assert.Equal(PrismModeIds.All, catalogIds);
+
+        var settingsSchema = LoadSchema("settings.schema.json");
+        var defaultSettings = PrismSettings.CreateDefault();
+        foreach (var id in catalogIds)
+        {
+            var json = JsonSerializer.Serialize(defaultSettings with { ActiveMode = id }, PrismJson.Options);
+            AssertValid(settingsSchema, json);
+        }
+    }
+
+    [Fact]
+    public void IpcSchemaAcceptsTypedCommandResponseAndEventEnvelopes()
+    {
+        var schema = LoadSchema("ipc.schema.json");
+
+        AssertValid(schema, """
+            {"protocol":"prismbar.ipc/1","kind":"command","name":"applySettings","requestId":"req-1","payload":{}}
+            """);
+        AssertValid(schema, """
+            {"protocol":"prismbar.ipc/1","kind":"response","name":"getState","requestId":"req-1","ok":true,"payload":{"activeMode":"default","applied":true}}
+            """);
+        AssertValid(schema, """
+            {"protocol":"prismbar.ipc/1","kind":"response","name":"restore","requestId":"req-1","ok":false,"error":{"code":"IoError","message":"disk full","hresult":0}}
+            """);
+        AssertValid(schema, """
+            {"protocol":"prismbar.ipc/1","kind":"event","name":"stateChanged","payload":{"activeMode":"acrylic","applied":true}}
+            """);
+    }
+
+    [Fact]
+    public void IpcSchemaRejectsMalformedEnvelopes()
+    {
+        var schema = LoadSchema("ipc.schema.json");
+
+        AssertInvalid(schema, """
+            {"protocol":"prismbar.ipc/999","kind":"command","name":"ping","requestId":"req-1"}
+            """);
+        AssertInvalid(schema, """
+            {"protocol":"prismbar.ipc/1","kind":"command","name":"ping"}
+            """);
+        AssertInvalid(schema, """
+            {"protocol":"prismbar.ipc/1","kind":"response","name":"ping","requestId":"req-1","ok":false}
+            """);
+        AssertInvalid(schema, """
+            {"protocol":"prismbar.ipc/1","kind":"event","name":"unknownEvent","payload":{}}
+            """);
+    }
+}

@@ -1,0 +1,46 @@
+[CmdletBinding()]
+param(
+    [string]$Version = '0.1.0',
+
+    [ValidateSet('win-x64')]
+    [string]$Runtime = 'win-x64',
+
+    [string]$PublishDirectory
+)
+
+$ErrorActionPreference = 'Stop'
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$artifactsDirectory = Join-Path $repoRoot 'artifacts'
+
+if ([string]::IsNullOrWhiteSpace($PublishDirectory)) {
+    $PublishDirectory = Join-Path $artifactsDirectory "publish\$Runtime"
+}
+
+$requiredFiles = @(
+    'PrismBar.App.exe',
+    'PrismBar.Core.dll',
+    'Assets\PrismBar.ico'
+)
+
+foreach ($relativePath in $requiredFiles) {
+    $fullPath = Join-Path $PublishDirectory $relativePath
+    if (-not (Test-Path -LiteralPath $fullPath)) {
+        throw "Missing required publish file '$fullPath'. Run installer/build.ps1 first."
+    }
+}
+
+New-Item -ItemType Directory -Force -Path $artifactsDirectory | Out-Null
+$packagePath = Join-Path $artifactsDirectory "PrismBar-$Version-$Runtime.zip"
+if (Test-Path -LiteralPath $packagePath) {
+    Remove-Item -LiteralPath $packagePath -Force
+}
+
+Compress-Archive -Path (Join-Path $PublishDirectory '*') -DestinationPath $packagePath -CompressionLevel Optimal
+
+$hash = (Get-FileHash -LiteralPath $packagePath -Algorithm SHA256).Hash.ToLowerInvariant()
+$hashPath = "$packagePath.sha256"
+"$hash  $(Split-Path -Leaf $packagePath)" | Set-Content -LiteralPath $hashPath -Encoding Ascii
+
+Write-Host "Package: $packagePath"
+Write-Host "SHA-256: $hash"
+Write-Host "Checksum file: $hashPath"

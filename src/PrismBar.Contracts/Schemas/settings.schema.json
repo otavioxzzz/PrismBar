@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://prismbar.dev/schemas/settings.schema.json",
+  "title": "PrismBar settings",
+  "description": "Canonical, typed configuration contract shared by PrismBar.App and PrismBar.Core. This file replaces legacy .ini files.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "activeMode",
+    "taskbar",
+    "behavior"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "description": "Contract version. Increment on breaking changes and provide a migration.",
+      "const": 1
+    },
+    "activeMode": {
+      "description": "Identifier of the active ITaskbarMode strategy. Mirrors modes.json.",
+      "type": "string",
+      "enum": [
+        "default",
+        "transparent",
+        "acrylic",
+        "mica"
+      ]
+    },
+    "taskbar": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "monitorScope",
+        "tintColor",
+        "tintOpacity",
+        "blurRadius"
+      ],
+      "properties": {
+        "monitorScope": {
+          "description": "Apply the mode to all taskbars or only to the primary taskbar.",
+          "type": "string",
+          "enum": [
+            "all",
+            "primary"
+          ]
+        },
+        "tintColor": {
+          "description": "Opaque RGB tint encoded as #RRGGBB. Opacity is stored separately.",
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "tintOpacity": {
+          "description": "Tint opacity in the inclusive range 0.0 to 1.0.",
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0
+        },
+        "blurRadius": {
+          "description": "Requested backdrop blur radius in device-independent pixels (0 to 64).",
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 64.0
+        }
+      }
+    },
+    "behavior": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "applyOnStartup",
+        "restoreOnExit",
+        "followExplorerRestarts"
+      ],
+      "properties": {
+        "applyOnStartup": {
+          "description": "Apply activeMode automatically when the application starts.",
+          "type": "boolean"
+        },
+        "restoreOnExit": {
+          "description": "Restoration is a hard safety invariant. The value must always be true.",
+          "const": true
+        },
+        "followExplorerRestarts": {
+          "description": "Re-apply the active mode after explorer.exe restarts.",
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}
