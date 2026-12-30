@@ -8,12 +8,13 @@
 // progressive colored matte with no stroke, Acrylic = crystalline glass with a
 // 1px illuminated top stroke), renders the optical Liquid Glass capsule for
 // liquid-glass-light/liquid-glass-dark (ultra-transparent floating capsule
-// with a thick double 3D lens bevel — 1.8 px diagonal specular outer stroke
-// plus a nested 1.0 px inverted inner bevel — ThemeShadow elevation, an inner
-// glass pill tracking the focused app button with smooth 150 ms ease-out
-// animation, and a foreground WinEvent hook that only schedules refreshes),
-// and temporarily blocks Explorer's own SetWindowCompositionAttribute calls
-// while an effect is active.
+// with a 1.0 px vertical organic rim scaled by specular intensity, convex lens
+// overlay, 0.6 px inner bevel, composition DropShadow with ThemeShadow
+// fallback, pointer-tracked specular reflection, spring-driven active glass
+// pill (~220 ms, +2 px while moving), secondary tray/clock capsule, native
+// RunningIndicator/hover artifact cleanup, and a foreground WinEvent hook that
+// only schedules refreshes), and temporarily blocks Explorer's own
+// SetWindowCompositionAttribute calls while an effect is active.
 //
 // Design notes are based on the public XAML Diagnostics TAP pattern (notably
 // TranslucentTB and ClearBar, MIT). Every WinRT/XAML entry point is guarded with
@@ -548,8 +549,10 @@ private:
                 }
                 std::uint32_t rgb = 0;
                 double opacity = 0.0;
-                tap::UnpackStyle(lParam, rgb, opacity);
-                set_style(mode, rgb, opacity);
+                double specularIntensity = 1.0;
+                bool trayCapsule = true;
+                tap::UnpackStyle(lParam, rgb, opacity, specularIntensity, trayCapsule);
+                set_style(mode, rgb, opacity, specularIntensity, trayCapsule);
                 return static_cast<LRESULT>(make_reply());
             }
             case tap::kMsgRestore:
@@ -642,21 +645,29 @@ private:
         return tap::MakeReply(targets_.size(), tap_started_, unsupported_);
     }
 
-    void set_style(tap::FillMode mode, std::uint32_t rgb, double opacity) noexcept {
+    void set_style(tap::FillMode mode,
+                   std::uint32_t rgb,
+                   double opacity,
+                   double specularIntensity,
+                   bool trayCapsule) noexcept {
         if (mode == tap::FillMode::Default) {
             restore_internal();
             return;
         }
-        log_.write(L"SetStyle mode=%u rgb=%06X opacity=%.3f targets=%zu tapStarted=%d.",
+        log_.write(L"SetStyle mode=%u rgb=%06X opacity=%.3f specular=%.3f tray=%d targets=%zu tapStarted=%d.",
                    static_cast<unsigned>(mode),
                    rgb & 0x00FFFFFFu,
                    opacity,
+                   specularIntensity,
+                   trayCapsule ? 1 : 0,
                    targets_.size(),
                    tap_started_ ? 1 : 0);
         mode_ = mode;
         glassActive_.store(tap::IsLiquidGlassMode(mode), std::memory_order_release);
         tintRgb_ = rgb;
         tintOpacity_ = opacity;
+        specularIntensity_ = specularIntensity;
+        trayCapsule_ = trayCapsule;
         if (!tap_started_) {
             set_accent_override(false);
             return;
@@ -677,6 +688,8 @@ private:
         mode_ = tap::FillMode::Default;
         tintRgb_ = 0;
         tintOpacity_ = 0.0;
+        specularIntensity_ = 1.0;
+        trayCapsule_ = true;
         apply_all();
         set_accent_override(false);
     }
@@ -869,7 +882,12 @@ private:
             }
 
             if (tap::IsLiquidGlassMode(mode_)) {
-                glass_.apply_shape(shape, target.stroke, mode_, tintOpacity_);
+                glass_.apply_shape(shape,
+                                   target.stroke,
+                                   mode_,
+                                   tintOpacity_,
+                                   specularIntensity_,
+                                   trayCapsule_);
                 return;
             }
 
@@ -1277,6 +1295,8 @@ private:
     tap::FillMode mode_{tap::FillMode::Default};
     std::uint32_t tintRgb_{0};
     double tintOpacity_{0.0};
+    double specularIntensity_{1.0};
+    bool trayCapsule_{true};
     tap::LiquidGlassRenderer glass_;
     std::atomic<bool> glassActive_{false};
     std::atomic<bool> capsuleRefreshPending_{false};

@@ -128,6 +128,13 @@ Status validate_settings(const PrismSettings& settings) noexcept {
             return Status::Error(ErrorCode::InvalidSettings, L"taskbar.blurRadius must be between 0 and 64.");
         }
 
+        if (!std::isfinite(settings.liquidGlass.specularIntensity) ||
+            settings.liquidGlass.specularIntensity < 0.0 ||
+            settings.liquidGlass.specularIntensity > 1.0) {
+            return Status::Error(ErrorCode::InvalidSettings,
+                                 L"liquidGlass.specularIntensity must be between 0.0 and 1.0.");
+        }
+
         if (!settings.behavior.restoreOnExit) {
             return Status::Error(ErrorCode::InvalidSettings, L"behavior.restoreOnExit must always be true.");
         }
@@ -149,7 +156,8 @@ Result<PrismSettings> parse_settings_json(const std::string& utf8Json) {
             return Result<PrismSettings>(Status::Error(ErrorCode::InvalidSettings, L"Settings document must be a JSON object."));
         }
 
-        if (Status status = reject_unknown_keys(json, {"schemaVersion", "activeMode", "taskbar", "behavior"}, L"settings");
+        if (Status status = reject_unknown_keys(
+                json, {"schemaVersion", "activeMode", "taskbar", "liquidGlass", "behavior"}, L"settings");
             !status.ok()) {
             return Result<PrismSettings>(std::move(status));
         }
@@ -163,6 +171,23 @@ Result<PrismSettings> parse_settings_json(const std::string& utf8Json) {
                                                 L"settings.taskbar");
             !status.ok()) {
             return Result<PrismSettings>(std::move(status));
+        }
+
+        // liquidGlass is optional for backwards compatibility with older
+        // schemaVersion 2 documents; absent fields use the safe defaults.
+        const OrderedJson* liquidGlass = nullptr;
+        if (const auto liquidGlassIt = json.find("liquidGlass"); liquidGlassIt != json.end()) {
+            if (!liquidGlassIt->is_object()) {
+                return Result<PrismSettings>(Status::Error(
+                    ErrorCode::InvalidSettings, L"Property 'liquidGlass' must be an object in settings."));
+            }
+            liquidGlass = &(*liquidGlassIt);
+            if (Status status = reject_unknown_keys(*liquidGlass,
+                                                    {"specularIntensity", "trayCapsule"},
+                                                    L"settings.liquidGlass");
+                !status.ok()) {
+                return Result<PrismSettings>(std::move(status));
+            }
         }
 
         const OrderedJson* behavior = nullptr;
@@ -183,6 +208,14 @@ Result<PrismSettings> parse_settings_json(const std::string& utf8Json) {
         settings.taskbar.tintColor = detail::widen(taskbar->at("tintColor").get<std::string>());
         settings.taskbar.tintOpacity = taskbar->at("tintOpacity").get<double>();
         settings.taskbar.blurRadius = taskbar->at("blurRadius").get<double>();
+        if (liquidGlass != nullptr) {
+            if (const auto intensityIt = liquidGlass->find("specularIntensity"); intensityIt != liquidGlass->end()) {
+                settings.liquidGlass.specularIntensity = intensityIt->get<double>();
+            }
+            if (const auto trayIt = liquidGlass->find("trayCapsule"); trayIt != liquidGlass->end()) {
+                settings.liquidGlass.trayCapsule = trayIt->get<bool>();
+            }
+        }
         settings.behavior.applyOnStartup = behavior->at("applyOnStartup").get<bool>();
         settings.behavior.restoreOnExit = behavior->at("restoreOnExit").get<bool>();
         settings.behavior.followExplorerRestarts = behavior->at("followExplorerRestarts").get<bool>();
@@ -357,6 +390,10 @@ std::string settings_to_json_utf8(const PrismSettings& settings) {
         {"tintColor", detail::narrow(settings.taskbar.tintColor)},
         {"tintOpacity", settings.taskbar.tintOpacity},
         {"blurRadius", settings.taskbar.blurRadius},
+    };
+    json["liquidGlass"] = {
+        {"specularIntensity", settings.liquidGlass.specularIntensity},
+        {"trayCapsule", settings.liquidGlass.trayCapsule},
     };
     json["behavior"] = {
         {"applyOnStartup", settings.behavior.applyOnStartup},

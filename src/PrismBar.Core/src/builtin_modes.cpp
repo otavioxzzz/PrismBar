@@ -195,6 +195,8 @@ public:
         style.tintRgb = variantRgb;
         style.tintOpacity = context.settings.taskbar.tintOpacity;
         style.blurRadius = context.settings.taskbar.blurRadius;
+        style.specularIntensity = context.settings.liquidGlass.specularIntensity;
+        style.trayCapsule = context.settings.liquidGlass.trayCapsule;
 
         const Status status = context.xaml.Apply(style);
         if (status.ok()) {

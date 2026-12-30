@@ -7,6 +7,10 @@
     "tintOpacity": 0.65,
     "blurRadius": 24
   },
+  "liquidGlass": {
+    "specularIntensity": 1.0,
+    "trayCapsule": true
+  },
   "behavior": {
     "applyOnStartup": true,
     "restoreOnExit": true,

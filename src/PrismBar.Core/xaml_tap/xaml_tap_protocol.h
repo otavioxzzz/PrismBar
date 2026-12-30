@@ -10,8 +10,10 @@ namespace prism::core::xaml_tap {
 
 /// Wire protocol between PrismBar.Core (host) and PrismBar.XamlTap.dll (inside
 /// explorer.exe). Bump when message semantics or style packing change.
-/// Version 2 adds the Liquid Glass modes and capsule animation commands.
-inline constexpr WORD kProtocolVersion = 2;
+/// Version 3 extends the Liquid Glass style packing with specular intensity,
+/// the tray capsule toggle, organic optics, pointer reflection, spring motion
+/// and native artifact cleanup.
+inline constexpr WORD kProtocolVersion = 3;
 
 inline constexpr wchar_t kControlWindowClass[] = L"PrismBar.XamlTap.Control.v1";
 inline constexpr wchar_t kInjectMessageName[] = L"PrismBar.XamlTap.Inject.v1";
@@ -49,9 +51,12 @@ inline constexpr bool IsLiquidGlassMode(FillMode mode) noexcept {
 /// liquid-glass-light uses a pure white tint (#FFFFFF) with tintOpacity 0.06
 /// (about 0.04 at 65%) and tintLuminosityOpacity 0.15; liquid-glass-dark uses
 /// #0B0E14 with tintOpacity 0.14 and tintLuminosityOpacity 0.18. Both render as
-/// a floating capsule with a thick double 3D lens bevel (1.8 px diagonal
-/// specular BackgroundFill stroke plus a 1.0 px inset BackgroundStroke bevel),
-/// ThemeShadow elevation and an inner glass pill highlighting the active icon.
+/// a floating capsule with a 1.0 px vertical organic rim on BackgroundFill
+/// (scaled by specular intensity), a convex lens overlay, a 0.6 px inner bevel
+/// on BackgroundStroke, a composition DropShadow (ThemeShadow fallback),
+/// pointer-tracked specular reflection, a spring-driven active glass pill
+/// (~220 ms with a 2 px motion expansion), a secondary tray/clock capsule and
+/// cleanup of native RunningIndicator/hover artifacts.
 struct OpticalRecipe {
     double tintOpacity{0.0};
     double tintLuminosityOpacity{0.0};
@@ -68,13 +73,19 @@ inline constexpr double kLiquidGlassLightTintOpacityScale = 0.06;
 inline constexpr double kLiquidGlassLightTintLuminosityOpacityScale = 0.15;
 inline constexpr double kLiquidGlassDarkTintOpacityScale = 0.14;
 inline constexpr double kLiquidGlassDarkTintLuminosityOpacityScale = 0.18;
-inline constexpr double kLiquidGlassSpecularStrokeThickness = 1.8;
-inline constexpr double kLiquidGlassInnerBevelStrokeThickness = 1.0;
-inline constexpr double kLiquidGlassPillStrokeThickness = 1.2;
+inline constexpr double kLiquidGlassSpecularStrokeThickness = 1.0;
+inline constexpr double kLiquidGlassInnerBevelStrokeThickness = 0.6;
+inline constexpr double kLiquidGlassPillStrokeThickness = 0.75;
 inline constexpr double kLiquidGlassElevationZ = 16.0;
-inline constexpr std::uint32_t kLiquidGlassPillStrokeArgb = 0xCCFFFFFFu;
-inline constexpr std::uint32_t kLiquidGlassPillFillArgbLight = 0x24FFFFFFu;
-inline constexpr std::uint32_t kLiquidGlassPillFillArgbDark = 0x18FFFFFFu;
+inline constexpr std::uint32_t kLiquidGlassPillStrokeArgb = 0x2CFFFFFFu;
+inline constexpr std::uint32_t kLiquidGlassPillFillArgbLight = 0x2AFFFFFFu;
+inline constexpr std::uint32_t kLiquidGlassPillFillArgbDark = 0x1CFFFFFFu;
+inline constexpr std::uint32_t kLiquidGlassHoverFillArgbLight = 0x1FFFFFFFu;
+inline constexpr std::uint32_t kLiquidGlassHoverFillArgbDark = 0x14FFFFFFu;
+inline constexpr float kLiquidGlassShadowBlurRadius = 24.0f;
+inline constexpr float kLiquidGlassShadowOffsetY = 4.0f;
+inline constexpr float kLiquidGlassShadowOpacity = 0.30f;
+inline constexpr std::uint8_t kLiquidGlassPointerHighlightPeakAlpha = 0x66u;
 inline constexpr std::uint8_t kAcrylicStrokeAlpha = 0x24u;
 inline constexpr std::uint32_t kAcrylicStrokeOnLightTintArgb =
     static_cast<std::uint32_t>(kAcrylicStrokeAlpha) << 24; // Black over light tints.
@@ -154,42 +165,82 @@ inline constexpr double SampleGradientStops(const double* offsets,
     return values[count - 1];
 }
 
-/// Number of stops in the outer capsule's diagonal specular Stroke
-/// (LinearGradientBrush StartPoint 0,0 -> EndPoint 1,1): pure bright white
-/// peak at top-left, softened middle and pure bright white peak at
-/// bottom-right, producing the intense luminous arcs on both lateral curves.
+/// Outer capsule organic rim: vertical LinearGradientBrush (StartPoint 0,0 ->
+/// EndPoint 0,1) with a bright top (#60FFFFFF), barely-there sides
+/// (#06FFFFFF) and a gentle base reflection (#30FFFFFF). Every alpha scales
+/// linearly with the user's specular intensity.
 inline constexpr std::size_t kLiquidGlassSpecularStopCount = 3;
-inline constexpr std::uint32_t kLiquidGlassSpecularRgb = 0xFFFFFFu;
-inline constexpr std::uint8_t kLiquidGlassSpecularPeakAlpha = 0xF5u;
-inline constexpr std::uint8_t kLiquidGlassSpecularLightMidAlpha = 0x40u;
-inline constexpr std::uint8_t kLiquidGlassSpecularDarkMidAlpha = 0x28u;
+inline constexpr double kLiquidGlassSpecularStopOffsets[kLiquidGlassSpecularStopCount] = {0.0, 0.5, 1.0};
+inline constexpr std::uint32_t kLiquidGlassSpecularStops[kLiquidGlassSpecularStopCount] = {
+    0x60FFFFFFu,
+    0x06FFFFFFu,
+    0x30FFFFFFu,
+};
+inline constexpr std::uint8_t kLiquidGlassSpecularTopAlpha = 0x60u;
+inline constexpr std::uint8_t kLiquidGlassSpecularSideAlpha = 0x06u;
+inline constexpr std::uint8_t kLiquidGlassSpecularBaseAlpha = 0x30u;
 
-/// Diagonal specular rim intensity (alpha 0..1) for the capsule Stroke,
-/// piecewise linear across 3 stops: #F5FFFFFF peak, #40FFFFFF (Light) or
-/// #28FFFFFF (Dark) midpoint, #F5FFFFFF peak.
-inline constexpr double LiquidGlassSpecularStopAlpha(FillMode mode, double position) noexcept {
-    if (!IsLiquidGlassMode(mode)) {
-        return 0.0;
+inline constexpr std::uint8_t ScaleArgbAlpha(std::uint32_t argb, double intensity) noexcept {
+    const double alpha = static_cast<double>((argb >> 24) & 0xFFu);
+    const double scaled = alpha * ClampUnit(intensity);
+    if (!(scaled > 0.0)) {
+        return 0;
     }
+    const double rounded = scaled + 0.5;
+    return static_cast<std::uint8_t>(rounded >= 255.0 ? 255.0 : rounded);
+}
+
+inline constexpr std::uint32_t ScaleArgbIntensity(std::uint32_t argb, double intensity) noexcept {
+    return (static_cast<std::uint32_t>(ScaleArgbAlpha(argb, intensity)) << 24) | (argb & 0x00FFFFFFu);
+}
+
+/// Organic rim alpha (0..1) at a normalized vertical position, scaled by the
+/// specular intensity slider.
+inline constexpr double LiquidGlassSpecularStopAlpha(double position, double intensity = 1.0) noexcept {
     double t = position;
     if (!(t > 0.0)) {
         t = 0.0;
     } else if (t > 1.0) {
         t = 1.0;
     }
-    const bool light = mode == FillMode::LiquidGlassLight;
-    constexpr double kOffsets[] = {0.0, 0.5, 1.0};
-    const double peak = static_cast<double>(kLiquidGlassSpecularPeakAlpha) / 255.0;
-    const double mid = static_cast<double>(light ? kLiquidGlassSpecularLightMidAlpha
-                                                 : kLiquidGlassSpecularDarkMidAlpha) / 255.0;
-    const double values[] = {peak, mid, peak};
-    return SampleGradientStops(kOffsets, values, kLiquidGlassSpecularStopCount, t);
+    const double values[] = {
+        static_cast<double>(kLiquidGlassSpecularTopAlpha) / 255.0,
+        static_cast<double>(kLiquidGlassSpecularSideAlpha) / 255.0,
+        static_cast<double>(kLiquidGlassSpecularBaseAlpha) / 255.0,
+    };
+    return SampleGradientStops(kLiquidGlassSpecularStopOffsets, values, kLiquidGlassSpecularStopCount, t) *
+           ClampUnit(intensity);
 }
 
-inline constexpr std::uint8_t LiquidGlassSpecularAlpha(FillMode mode, double position) noexcept {
-    return static_cast<std::uint8_t>(
-        (ClampUnit(LiquidGlassSpecularStopAlpha(mode, position)) * 255.0) + 0.5);
+inline constexpr std::uint8_t LiquidGlassSpecularAlpha(FillMode mode,
+                                                       double position,
+                                                       double intensity = 1.0) noexcept {
+    if (!IsLiquidGlassMode(mode)) {
+        return 0;
+    }
+    return static_cast<std::uint8_t>((LiquidGlassSpecularStopAlpha(position, intensity) * 255.0) + 0.5);
 }
+
+inline constexpr std::uint32_t LiquidGlassSpecularArgb(FillMode mode,
+                                                       double position,
+                                                       double intensity = 1.0) noexcept {
+    if (!IsLiquidGlassMode(mode)) {
+        return 0u;
+    }
+    const std::uint8_t alpha = LiquidGlassSpecularAlpha(mode, position, intensity);
+    return (static_cast<std::uint32_t>(alpha) << 24) | 0x00FFFFFFu;
+}
+
+/// Internal convex lens gradient applied above the AcrylicBrush body:
+/// #36FFFFFF at the top (0.0), fading to transparent by 0.35, with a soft
+/// #1AFFFFFF base reflection at 1.0.
+inline constexpr std::size_t kLiquidGlassConvexLensStopCount = 3;
+inline constexpr double kLiquidGlassConvexLensStopOffsets[kLiquidGlassConvexLensStopCount] = {0.00, 0.35, 1.00};
+inline constexpr std::uint32_t kLiquidGlassConvexLensStops[kLiquidGlassConvexLensStopCount] = {
+    0x36FFFFFFu,
+    0x00FFFFFFu,
+    0x1AFFFFFFu,
+};
 
 /// Shared stop offsets for the inner double-bevel layer and inner glass pill.
 inline constexpr std::size_t kLiquidGlassBevelStopCount = 3;
@@ -214,13 +265,23 @@ inline constexpr std::uint32_t kLiquidGlassInnerBevelFillStops[kLiquidGlassBevel
 };
 
 /// Translucent elevated fill for the active-icon inner glass pill:
-/// #24FFFFFF in liquid-glass-light and #18FFFFFF in liquid-glass-dark.
+/// #2AFFFFFF in liquid-glass-light and #1CFFFFFF in liquid-glass-dark.
 inline constexpr std::uint32_t LiquidGlassPillFillArgb(FillMode mode) noexcept {
     if (mode == FillMode::LiquidGlassLight) {
         return kLiquidGlassPillFillArgbLight;
     }
     if (mode == FillMode::LiquidGlassDark) {
         return kLiquidGlassPillFillArgbDark;
+    }
+    return 0u;
+}
+
+inline constexpr std::uint32_t LiquidGlassHoverFillArgb(FillMode mode) noexcept {
+    if (mode == FillMode::LiquidGlassLight) {
+        return kLiquidGlassHoverFillArgbLight;
+    }
+    if (mode == FillMode::LiquidGlassDark) {
+        return kLiquidGlassHoverFillArgbDark;
     }
     return 0u;
 }
@@ -252,23 +313,40 @@ inline constexpr std::uint32_t ComputeAcrylicStrokeArgb(std::uint32_t rgb) noexc
 /// lParam layout for kMsgSetStyle on x64:
 ///   bits  0..23: tint RGB (0x00RRGGBB)
 ///   bits 24..39: quantized tint opacity (0..65535)
-inline LPARAM PackStyle(std::uint32_t rgb, double opacity) noexcept {
-    double clamped = std::isfinite(opacity) ? opacity : 0.0;
-    if (clamped < 0.0) {
-        clamped = 0.0;
-    } else if (clamped > 1.0) {
-        clamped = 1.0;
-    }
-    const auto quantized = static_cast<std::uint32_t>(std::lround(clamped * 65535.0));
-    return static_cast<LPARAM>((static_cast<std::uint64_t>(rgb & 0x00FFFFFFu)) |
-                               (static_cast<std::uint64_t>(quantized & 0xFFFFu) << 24));
+///   bits 40..47: quantized Liquid Glass specular intensity (0..255)
+///   bit      48: tray capsule enabled
+inline LPARAM PackStyle(std::uint32_t rgb,
+                       double opacity,
+                       double specularIntensity = 1.0,
+                       bool trayCapsule = true) noexcept {
+    auto clampUnit = [](double value) noexcept -> double {
+        if (!std::isfinite(value) || value < 0.0) {
+            return 0.0;
+        }
+        return value > 1.0 ? 1.0 : value;
+    };
+    const double clampedOpacity = clampUnit(opacity);
+    const auto quantizedOpacity = static_cast<std::uint32_t>(std::lround(clampedOpacity * 65535.0));
+    const auto quantizedSpecular = static_cast<std::uint32_t>(std::lround(clampUnit(specularIntensity) * 255.0));
+    std::uint64_t packed = static_cast<std::uint64_t>(rgb & 0x00FFFFFFu);
+    packed |= static_cast<std::uint64_t>(quantizedOpacity & 0xFFFFu) << 24;
+    packed |= static_cast<std::uint64_t>(quantizedSpecular & 0xFFu) << 40;
+    packed |= static_cast<std::uint64_t>(trayCapsule ? 1u : 0u) << 48;
+    return static_cast<LPARAM>(packed);
 }
 
-inline constexpr void UnpackStyle(LPARAM value, std::uint32_t& rgb, double& opacity) noexcept {
+inline constexpr void UnpackStyle(LPARAM value,
+                                  std::uint32_t& rgb,
+                                  double& opacity,
+                                  double& specularIntensity,
+                                  bool& trayCapsule) noexcept {
     const auto packed = static_cast<std::uint64_t>(value);
     rgb = static_cast<std::uint32_t>(packed & 0x00FFFFFFu);
-    const auto quantized = static_cast<std::uint16_t>((packed >> 24) & 0xFFFFu);
-    opacity = static_cast<double>(quantized) / 65535.0;
+    const auto quantizedOpacity = static_cast<std::uint16_t>((packed >> 24) & 0xFFFFu);
+    opacity = static_cast<double>(quantizedOpacity) / 65535.0;
+    const auto quantizedSpecular = static_cast<std::uint8_t>((packed >> 40) & 0xFFu);
+    specularIntensity = static_cast<double>(quantizedSpecular) / 255.0;
+    trayCapsule = ((packed >> 48) & 1u) != 0u;
 }
 
 /// Reply to kMsgQuery / kMsgSetStyle / kMsgRestore:

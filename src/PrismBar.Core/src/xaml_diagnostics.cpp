@@ -489,7 +489,10 @@ private:
 
     bool send_style_locked(const XamlTaskbarStyle& style, xaml_tap::FillMode mode) noexcept {
         try {
-            const LPARAM packed = xaml_tap::PackStyle(style.tintRgb, style.tintOpacity);
+            const LPARAM packed = xaml_tap::PackStyle(style.tintRgb,
+                                                      style.tintOpacity,
+                                                      style.specularIntensity,
+                                                      style.trayCapsule);
             bool any = false;
             std::wstring lastProblem;
 

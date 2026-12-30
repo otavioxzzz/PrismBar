@@ -12,52 +12,83 @@ namespace {
 
 using namespace prism::core::xaml_tap;
 
-TEST_CASE("Tap style packing round-trips RGB and quantized opacity") {
+TEST_CASE("Tap style packing round-trips RGB, quantized opacity, specular intensity and tray toggle") {
     for (const double opacity : {0.0, 0.25, 0.5, 0.65, 1.0}) {
-        const LPARAM packed = PackStyle(0x112233u, opacity);
+        const LPARAM packed = PackStyle(0x112233u, opacity, 0.75, true);
         std::uint32_t rgb = 0;
         double unpacked = 0.0;
-        UnpackStyle(packed, rgb, unpacked);
+        double specular = 0.0;
+        bool tray = false;
+        UnpackStyle(packed, rgb, unpacked, specular, tray);
 
         REQUIRE(rgb == 0x112233u);
         REQUIRE(std::abs(unpacked - opacity) <= (1.0 / 65535.0));
+        REQUIRE(std::abs(specular - 0.75) <= (1.0 / 255.0));
+        REQUIRE(tray);
     }
+
+    for (const double intensity : {0.0, 0.5, 1.0}) {
+        const LPARAM packed = PackStyle(0x112233u, 0.5, intensity, false);
+        std::uint32_t rgb = 0;
+        double opacity = 0.0;
+        double specular = 0.0;
+        bool tray = true;
+        UnpackStyle(packed, rgb, opacity, specular, tray);
+
+        REQUIRE(std::abs(specular - intensity) <= (1.0 / 255.0));
+        REQUIRE_FALSE(tray);
+    }
+
+    REQUIRE(kProtocolVersion == 3);
 }
 
-TEST_CASE("Tap style packing masks RGB to 24 bits and clamps opacity") {
+TEST_CASE("Tap style packing masks RGB to 24 bits and clamps all style fields") {
     {
-        const LPARAM packed = PackStyle(0xFFABCDEFu, 0.5);
+        const LPARAM packed = PackStyle(0xFFABCDEFu, 0.5, 2.5, true);
         std::uint32_t rgb = 0;
         double opacity = 0.0;
-        UnpackStyle(packed, rgb, opacity);
+        double specular = 0.0;
+        bool tray = false;
+        UnpackStyle(packed, rgb, opacity, specular, tray);
         REQUIRE(rgb == 0x00ABCDEFu);
+        REQUIRE(specular == 1.0);
     }
 
     {
-        const LPARAM packed = PackStyle(0x010203u, -1.0);
+        const LPARAM packed = PackStyle(0x010203u, -1.0, -0.5, false);
         std::uint32_t rgb = 0;
         double opacity = 1.0;
-        UnpackStyle(packed, rgb, opacity);
+        double specular = 1.0;
+        bool tray = true;
+        UnpackStyle(packed, rgb, opacity, specular, tray);
         REQUIRE(opacity == 0.0);
+        REQUIRE(specular == 0.0);
+        REQUIRE_FALSE(tray);
     }
 
     {
-        const LPARAM packed = PackStyle(0x010203u, 2.0);
+        const LPARAM packed = PackStyle(0x010203u, 2.0, 1.0, true);
         std::uint32_t rgb = 0;
         double opacity = 0.0;
-        UnpackStyle(packed, rgb, opacity);
+        double specular = 0.0;
+        bool tray = false;
+        UnpackStyle(packed, rgb, opacity, specular, tray);
         REQUIRE(opacity == 1.0);
     }
 
     for (const double invalid : {std::numeric_limits<double>::quiet_NaN(),
                                  std::numeric_limits<double>::infinity(),
                                  -std::numeric_limits<double>::infinity()}) {
-        const LPARAM packed = PackStyle(0x010203u, invalid);
+        const LPARAM packed = PackStyle(0x010203u, invalid, invalid, true);
         std::uint32_t rgb = 0;
         double opacity = 1.0;
-        UnpackStyle(packed, rgb, opacity);
+        double specular = 1.0;
+        bool tray = false;
+        UnpackStyle(packed, rgb, opacity, specular, tray);
         REQUIRE(rgb == 0x010203u);
         REQUIRE(opacity == 0.0);
+        REQUIRE(specular == 0.0);
+        REQUIRE(tray);
     }
 }
 
@@ -168,9 +199,9 @@ TEST_CASE("Liquid Glass optical recipes scale from zero with ultra-transparent t
     REQUIRE(kLiquidGlassLightTintRgb == 0xFFFFFFu);
     REQUIRE(kLiquidGlassDarkTintRgb == 0x0B0E14u);
 
-    REQUIRE(kLiquidGlassSpecularStrokeThickness == 1.8);
-    REQUIRE(kLiquidGlassInnerBevelStrokeThickness == 1.0);
-    REQUIRE(kLiquidGlassPillStrokeThickness == 1.2);
+    REQUIRE(kLiquidGlassSpecularStrokeThickness == 1.0);
+    REQUIRE(kLiquidGlassInnerBevelStrokeThickness == 0.6);
+    REQUIRE(kLiquidGlassPillStrokeThickness == 0.75);
     REQUIRE(kLiquidGlassElevationZ == 16.0);
 
     for (const FillMode mode : {FillMode::LiquidGlassLight, FillMode::LiquidGlassDark}) {
@@ -217,47 +248,65 @@ TEST_CASE("Liquid Glass optical recipes scale from zero with ultra-transparent t
     REQUIRE(ComputeFallbackAlpha(FillMode::LiquidGlassDark, darkFull.tintOpacity) == 36);
 }
 
-TEST_CASE("Liquid Glass outer specular rim peaks on both corners and softens in the middle") {
+TEST_CASE("Liquid Glass outer rim is a vertical organic gradient scaled by specular intensity") {
     REQUIRE(kLiquidGlassSpecularStopCount == 3);
-    REQUIRE(kLiquidGlassSpecularRgb == 0xFFFFFFu);
-    REQUIRE(kLiquidGlassSpecularPeakAlpha == 0xF5u);
-    REQUIRE(kLiquidGlassSpecularLightMidAlpha == 0x40u);
-    REQUIRE(kLiquidGlassSpecularDarkMidAlpha == 0x28u);
+    REQUIRE(kLiquidGlassSpecularStopOffsets[0] == 0.0);
+    REQUIRE(kLiquidGlassSpecularStopOffsets[1] == 0.5);
+    REQUIRE(kLiquidGlassSpecularStopOffsets[2] == 1.0);
+    REQUIRE(kLiquidGlassSpecularStops[0] == 0x60FFFFFFu);
+    REQUIRE(kLiquidGlassSpecularStops[1] == 0x06FFFFFFu);
+    REQUIRE(kLiquidGlassSpecularStops[2] == 0x30FFFFFFu);
+    REQUIRE(kLiquidGlassSpecularTopAlpha == 0x60);
+    REQUIRE(kLiquidGlassSpecularSideAlpha == 0x06);
+    REQUIRE(kLiquidGlassSpecularBaseAlpha == 0x30);
 
     for (const FillMode mode : {FillMode::LiquidGlassLight, FillMode::LiquidGlassDark}) {
-        const std::uint8_t topLeft = LiquidGlassSpecularAlpha(mode, 0.0);
-        const std::uint8_t upperMid = LiquidGlassSpecularAlpha(mode, 0.25);
-        const std::uint8_t center = LiquidGlassSpecularAlpha(mode, 0.5);
-        const std::uint8_t lowerMid = LiquidGlassSpecularAlpha(mode, 0.75);
-        const std::uint8_t bottomRight = LiquidGlassSpecularAlpha(mode, 1.0);
+        REQUIRE(LiquidGlassSpecularAlpha(mode, 0.0) == 0x60);
+        REQUIRE(LiquidGlassSpecularAlpha(mode, 0.5) == 0x06);
+        REQUIRE(LiquidGlassSpecularAlpha(mode, 1.0) == 0x30);
+        REQUIRE(LiquidGlassSpecularAlpha(mode, 0.25) == 0x33);
+        REQUIRE(LiquidGlassSpecularAlpha(mode, 0.75) == 0x1B);
+        REQUIRE(LiquidGlassSpecularAlpha(mode, 0.0) > LiquidGlassSpecularAlpha(mode, 1.0));
+        REQUIRE(LiquidGlassSpecularAlpha(mode, 1.0) > LiquidGlassSpecularAlpha(mode, 0.5));
+        REQUIRE(LiquidGlassSpecularAlpha(mode, 0.0) > LiquidGlassSpecularAlpha(mode, 0.25));
+        REQUIRE(LiquidGlassSpecularAlpha(mode, 0.25) > LiquidGlassSpecularAlpha(mode, 0.5));
+        REQUIRE(LiquidGlassSpecularAlpha(mode, 0.75) > LiquidGlassSpecularAlpha(mode, 0.5));
+        REQUIRE(LiquidGlassSpecularAlpha(mode, -1.0) == 0x60);
+        REQUIRE(LiquidGlassSpecularAlpha(mode, 2.0) == 0x30);
 
-        REQUIRE(topLeft == 0xF5);
-        REQUIRE(bottomRight == 0xF5);
-        REQUIRE(topLeft > upperMid);
-        REQUIRE(upperMid > center);
-        REQUIRE(lowerMid > center);
-        REQUIRE(bottomRight > lowerMid);
-        REQUIRE(topLeft == bottomRight);
-        REQUIRE(upperMid == lowerMid);
-        REQUIRE(LiquidGlassSpecularAlpha(mode, -1.0) == topLeft);
-        REQUIRE(LiquidGlassSpecularAlpha(mode, 2.0) == bottomRight);
+        REQUIRE(LiquidGlassSpecularAlpha(mode, 0.0, 0.5) == 0x30);
+        REQUIRE(LiquidGlassSpecularAlpha(mode, 0.5, 0.5) == 0x03);
+        REQUIRE(LiquidGlassSpecularAlpha(mode, 1.0, 0.5) == 0x18);
+        REQUIRE(LiquidGlassSpecularAlpha(mode, 0.0, 0.0) == 0);
+        REQUIRE(LiquidGlassSpecularAlpha(mode, 0.5, 2.0) == 0x06);
+        REQUIRE(LiquidGlassSpecularArgb(mode, 0.0, 0.5) == 0x30FFFFFFu);
+        REQUIRE(LiquidGlassSpecularArgb(mode, 0.5, 0.0) == 0x00FFFFFFu);
     }
 
     REQUIRE(LiquidGlassSpecularAlpha(FillMode::LiquidGlassLight, 0.0) ==
             LiquidGlassSpecularAlpha(FillMode::LiquidGlassDark, 0.0));
-    REQUIRE(LiquidGlassSpecularAlpha(FillMode::LiquidGlassLight, 0.5) == 0x40);
-    REQUIRE(LiquidGlassSpecularAlpha(FillMode::LiquidGlassDark, 0.5) == 0x28);
-    REQUIRE(LiquidGlassSpecularAlpha(FillMode::LiquidGlassLight, 0.25) >
-            LiquidGlassSpecularAlpha(FillMode::LiquidGlassDark, 0.25));
-    REQUIRE(LiquidGlassSpecularAlpha(FillMode::LiquidGlassLight, 0.75) >
-            LiquidGlassSpecularAlpha(FillMode::LiquidGlassDark, 0.75));
-    REQUIRE(LiquidGlassSpecularAlpha(FillMode::LiquidGlassLight, 1.0) ==
-            LiquidGlassSpecularAlpha(FillMode::LiquidGlassDark, 1.0));
+    REQUIRE(LiquidGlassSpecularAlpha(FillMode::LiquidGlassLight, 0.5) ==
+            LiquidGlassSpecularAlpha(FillMode::LiquidGlassDark, 0.5));
     REQUIRE(LiquidGlassSpecularAlpha(FillMode::Acrylic, 0.0) == 0);
     REQUIRE(LiquidGlassSpecularAlpha(FillMode::Default, 0.5) == 0);
+    REQUIRE(LiquidGlassSpecularArgb(FillMode::Acrylic, 0.0) == 0u);
+
+    REQUIRE(ScaleArgbAlpha(0x60FFFFFFu, 0.5) == 0x30);
+    REQUIRE(ScaleArgbAlpha(0x60FFFFFFu, 0.0) == 0);
+    REQUIRE(ScaleArgbAlpha(0x60FFFFFFu, 2.0) == 0x60);
+    REQUIRE(ScaleArgbIntensity(0x36FFFFFFu, 0.5) == 0x1BFFFFFFu);
+    REQUIRE(ScaleArgbIntensity(0x00FFFFFFu, 0.5) == 0x00FFFFFFu);
 }
 
-TEST_CASE("Liquid Glass inner bevel defines inverted stroke and vertical fill stops") {
+TEST_CASE("Liquid Glass convex lens and inner bevel define the expected gradient stops") {
+    REQUIRE(kLiquidGlassConvexLensStopCount == 3);
+    REQUIRE(kLiquidGlassConvexLensStopOffsets[0] == 0.0);
+    REQUIRE(kLiquidGlassConvexLensStopOffsets[1] == 0.35);
+    REQUIRE(kLiquidGlassConvexLensStopOffsets[2] == 1.0);
+    REQUIRE(kLiquidGlassConvexLensStops[0] == 0x36FFFFFFu);
+    REQUIRE(kLiquidGlassConvexLensStops[1] == 0x00FFFFFFu);
+    REQUIRE(kLiquidGlassConvexLensStops[2] == 0x1AFFFFFFu);
+
     REQUIRE(kLiquidGlassBevelStopCount == 3);
     REQUIRE(kLiquidGlassBevelStopOffsets[0] == 0.0);
     REQUIRE(kLiquidGlassBevelStopOffsets[1] == 0.5);
@@ -271,13 +320,24 @@ TEST_CASE("Liquid Glass inner bevel defines inverted stroke and vertical fill st
     REQUIRE(kLiquidGlassInnerBevelFillStops[1] == 0x00FFFFFFu);
     REQUIRE(kLiquidGlassInnerBevelFillStops[2] == 0x18000000u);
 
-    REQUIRE(kLiquidGlassPillStrokeArgb == 0xCCFFFFFFu);
-    REQUIRE(LiquidGlassPillFillArgb(FillMode::LiquidGlassLight) == 0x24FFFFFFu);
+    REQUIRE(kLiquidGlassPillStrokeArgb == 0x2CFFFFFFu);
+    REQUIRE(LiquidGlassPillFillArgb(FillMode::LiquidGlassLight) == 0x2AFFFFFFu);
     REQUIRE(LiquidGlassPillFillArgb(FillMode::LiquidGlassLight) == kLiquidGlassPillFillArgbLight);
-    REQUIRE(LiquidGlassPillFillArgb(FillMode::LiquidGlassDark) == 0x18FFFFFFu);
+    REQUIRE(LiquidGlassPillFillArgb(FillMode::LiquidGlassDark) == 0x1CFFFFFFu);
     REQUIRE(LiquidGlassPillFillArgb(FillMode::LiquidGlassDark) == kLiquidGlassPillFillArgbDark);
     REQUIRE(LiquidGlassPillFillArgb(FillMode::Acrylic) == 0u);
     REQUIRE(LiquidGlassPillFillArgb(FillMode::Default) == 0u);
+
+    REQUIRE(LiquidGlassHoverFillArgb(FillMode::LiquidGlassLight) == 0x1FFFFFFFu);
+    REQUIRE(LiquidGlassHoverFillArgb(FillMode::LiquidGlassLight) == kLiquidGlassHoverFillArgbLight);
+    REQUIRE(LiquidGlassHoverFillArgb(FillMode::LiquidGlassDark) == 0x14FFFFFFu);
+    REQUIRE(LiquidGlassHoverFillArgb(FillMode::LiquidGlassDark) == kLiquidGlassHoverFillArgbDark);
+    REQUIRE(LiquidGlassHoverFillArgb(FillMode::Acrylic) == 0u);
+
+    REQUIRE(kLiquidGlassPointerHighlightPeakAlpha == 0x66);
+    REQUIRE(kLiquidGlassShadowBlurRadius == 24.0f);
+    REQUIRE(kLiquidGlassShadowOffsetY == 4.0f);
+    REQUIRE(kLiquidGlassShadowOpacity == 0.30f);
 }
 
 TEST_CASE("Liquid Glass inner bevel sits 1.8 px inside the outer capsule") {
@@ -334,11 +394,43 @@ TEST_CASE("Liquid Glass inner pill hugs the active button inside the capsule") {
 
     const PillLayout from{800.0, 7.0, 48.0, 34.0, 17.0, 7.0};
     const PillLayout to{852.0, 7.0, 48.0, 34.0, 17.0, 7.0};
-    const PillLayout midpoint = InterpolatePillLayout(from, to, 0.5);
-    REQUIRE(std::abs(midpoint.left - 845.5) <= 1e-9);
-    REQUIRE(std::abs(midpoint.width - 48.0) <= 1e-9);
-    REQUIRE(std::abs(midpoint.radius - 17.0) <= 1e-9);
-    REQUIRE(InterpolatePillLayout(from, to, 1.0).left == to.left);
+    const PillLayout atStart = InterpolatePillLayout(from, to, 1.0);
+    REQUIRE(atStart.left == to.left);
+    REQUIRE(atStart.width == to.width);
+    REQUIRE(atStart.radius == to.radius);
+
+    const PillLayout expanded = ExpandPillLayout(from, 2.0);
+    REQUIRE(std::abs(expanded.left - 799.0) <= 1e-9);
+    REQUIRE(std::abs(expanded.top - 6.0) <= 1e-9);
+    REQUIRE(std::abs(expanded.bottom - 8.0) <= 1e-9);
+    REQUIRE(std::abs(expanded.width - 50.0) <= 1e-9);
+    REQUIRE(std::abs(expanded.height - 36.0) <= 1e-9);
+    REQUIRE(std::abs(expanded.radius - 18.0) <= 1e-9);
+    REQUIRE(expanded.radius == expanded.height / 2.0);
+    REQUIRE(ExpandPillLayout(from, 0.0).width == from.width);
+    REQUIRE(ExpandPillLayout(PillLayout{}, 2.0).width == 0.0);
+
+    REQUIRE(PillMotionExpansionEnvelope(0.0) == 0.0);
+    REQUIRE(PillMotionExpansionEnvelope(1.0) == 0.0);
+    REQUIRE(PillMotionExpansionEnvelope(-0.5) == 0.0);
+    REQUIRE(std::abs(PillMotionExpansionEnvelope(0.5) - 2.0) <= 1e-9);
+    REQUIRE(PillMotionExpansionEnvelope(0.25) > 0.0);
+    REQUIRE(PillMotionExpansionEnvelope(0.25) < PillMotionExpansionEnvelope(0.5));
+    REQUIRE(PillMotionExpansionEnvelope(0.75) > 0.0);
+    REQUIRE(PillMotionExpansionEnvelope(0.75) < PillMotionExpansionEnvelope(0.5));
+
+    const PillLayout moving =
+        InterpolatePillLayout(from, to, 0.5, true);
+    REQUIRE(moving.width > from.width);
+    REQUIRE(moving.height > from.height);
+    REQUIRE(std::abs(moving.height - (from.height + PillMotionExpansionEnvelope(0.5))) <= 1e-9);
+    REQUIRE(moving.radius == moving.height / 2.0);
+    REQUIRE(InterpolatePillLayout(from, to, 1.0, true).width == to.width);
+    REQUIRE(InterpolatePillLayout(from, to, 1.0, true).height == to.height);
+
+    const PillLayout still = InterpolatePillLayout(from, to, 0.5, false);
+    REQUIRE(still.width == from.width);
+    REQUIRE(still.height == from.height);
 }
 
 TEST_CASE("Capsule layout hugs measured icons with 12px padding, floating margin and half-height radius") {
@@ -391,24 +483,83 @@ TEST_CASE("Capsule layout clamps inside the parent and rejects invalid input") {
     REQUIRE(ComputeCapsuleLayout(1920.0, -1.0, 200.0, 300.0).width == 0.0);
 }
 
-TEST_CASE("Liquid Glass capsule animation eases out over 150 ms") {
-    REQUIRE(kLiquidGlassAnimationDurationMs == 150.0);
-    REQUIRE(EaseOutCubic(0.0) == 0.0);
-    REQUIRE(EaseOutCubic(-1.0) == 0.0);
-    REQUIRE(EaseOutCubic(1.0) == 1.0);
-    REQUIRE(EaseOutCubic(2.0) == 1.0);
-    REQUIRE(std::abs(EaseOutCubic(0.5) - 0.875) <= 1e-9);
-    REQUIRE(EaseOutCubic(0.25) < EaseOutCubic(0.5));
-    REQUIRE(EaseOutCubic(0.5) < EaseOutCubic(0.75));
+TEST_CASE("Liquid Glass tray capsule hugs the tray with height minus 8 and half-height radius") {
+    const CapsuleLayout tray = ComputeTrayCapsuleLayout(1920.0, 48.0, 1650.0, 1890.0);
+    REQUIRE(std::abs(tray.width - 256.0) <= 1e-9);
+    REQUIRE(std::abs(tray.height - 40.0) <= 1e-9);
+    REQUIRE(std::abs(tray.radius - 20.0) <= 1e-9);
+    REQUIRE(std::abs(tray.top - 4.0) <= 1e-9);
+    REQUIRE(std::abs(tray.bottom - 4.0) <= 1e-9);
+    REQUIRE(std::abs(tray.left - 1642.0) <= 1e-9);
+    REQUIRE(tray.radius == tray.height / 2.0);
+    REQUIRE(std::abs(tray.width - ((1890.0 - 1650.0) + 16.0)) <= 1e-9);
+
+    const CapsuleLayout clamped = ComputeTrayCapsuleLayout(1920.0, 48.0, 1900.0, 1940.0);
+    REQUIRE(clamped.left >= 0.0);
+    REQUIRE(clamped.left + clamped.width <= 1920.0 + 1e-9);
+    REQUIRE(clamped.left == 1920.0 - clamped.width);
+
+    REQUIRE(ComputeTrayCapsuleLayout(1920.0, 48.0, 500.0, 500.0).width == 0.0);
+    REQUIRE(ComputeTrayCapsuleLayout(1920.0, 48.0, 900.0, 500.0).width == 0.0);
+}
+
+TEST_CASE("Liquid Glass spring motion settles in ~220 ms with slight overshoot") {
+    REQUIRE(kLiquidGlassAnimationDurationMs == 220.0);
+    REQUIRE(kLiquidGlassSpringDampingRatio == 0.72);
+    REQUIRE(kLiquidGlassSpringNaturalFrequency == 36.0);
+
+    REQUIRE(SpringCurve(0.0) == 0.0);
+    REQUIRE(SpringCurve(-1.0) == 0.0);
+    REQUIRE(SpringCurve(1.0) == 1.0);
+    REQUIRE(SpringCurve(2.0) == 1.0);
+    REQUIRE(SpringCurve(std::numeric_limits<double>::quiet_NaN()) == 0.0);
+
+    double peak = 0.0;
+    double peakProgress = 0.0;
+    for (int step = 1; step < 100; ++step) {
+        const double progress = static_cast<double>(step) / 100.0;
+        const double value = SpringCurve(progress);
+        REQUIRE(value > 0.0);
+        if (value > peak) {
+            peak = value;
+            peakProgress = progress;
+        }
+    }
+    // Underdamped zeta 0.72 peaks around ~3.9% overshoot shortly after the midpoint.
+    REQUIRE(peak > 1.02);
+    REQUIRE(peak < 1.06);
+    REQUIRE(std::abs(peakProgress - 0.57) <= 0.03);
+    REQUIRE(SpringCurve(0.25) < SpringCurve(0.5));
 
     const CapsuleLayout from{100.0, 4.0, 200.0, 40.0, 20.0, 4.0};
     const CapsuleLayout to{80.0, 4.0, 260.0, 40.0, 20.0, 4.0};
     const CapsuleLayout midst = InterpolateCapsuleLayout(from, to, 0.5);
-    REQUIRE(std::abs(midst.left - 82.5) <= 1e-9);
-    REQUIRE(std::abs(midst.width - 252.5) <= 1e-9);
-    REQUIRE(std::abs(midst.radius - 20.0) <= 1e-9);
+    const double t = SpringCurve(0.5);
+    REQUIRE(t > 1.0);
+    REQUIRE(std::abs(midst.left - (from.left + ((to.left - from.left) * t))) <= 1e-9);
+    REQUIRE(std::abs(midst.width - (from.width + ((to.width - from.width) * t))) <= 1e-9);
+    REQUIRE(midst.width > to.width);
+    REQUIRE(midst.radius == midst.height / 2.0);
     REQUIRE(std::abs(midst.bottom - 4.0) <= 1e-9);
     REQUIRE(InterpolateCapsuleLayout(from, to, 1.0).width == to.width);
+    REQUIRE(InterpolateCapsuleLayout(from, to, 0.0).width == from.width);
+
+    const CapsuleLayout trayFrom{1600.0, 4.0, 200.0, 40.0, 20.0, 4.0};
+    const CapsuleLayout trayTo{1650.0, 4.0, 256.0, 40.0, 20.0, 4.0};
+    const CapsuleLayout trayMid = InterpolateCapsuleLayout(trayFrom, trayTo, 0.5);
+    REQUIRE(std::abs(trayMid.left - (trayFrom.left + ((trayTo.left - trayFrom.left) * t))) <= 1e-9);
+    REQUIRE(std::abs(trayMid.width - (trayFrom.width + ((trayTo.width - trayFrom.width) * t))) <= 1e-9);
+    REQUIRE(InterpolateCapsuleLayout(trayFrom, trayTo, 1.0).left == trayTo.left);
+}
+
+TEST_CASE("Liquid Glass renderer spacing and pointer constants match the optical recipe") {
+    REQUIRE(kLiquidGlassCapsuleVerticalMargin == 4.0);
+    REQUIRE(kLiquidGlassCapsuleHorizontalPadding == 12.0);
+    REQUIRE(kLiquidGlassTrayHorizontalPadding == 8.0);
+    REQUIRE(kLiquidGlassInnerBevelInset == 1.8);
+    REQUIRE(kLiquidGlassPillInset == 3.0);
+    REQUIRE(kLiquidGlassPillMotionExpansion == 2.0);
+    REQUIRE(kLiquidGlassPointerSmoothingMs == 55.0);
 }
 
 TEST_CASE("Taskbar class rules accept only the main TaskbarFrame") {
@@ -481,6 +632,21 @@ TEST_CASE("Taskbar class rules classify center buttons and system tray markers")
     REQUIRE_FALSE(IsWithinTaskbarFrame(1900.0, 1944.0, 1920.0));
     REQUIRE_FALSE(IsWithinTaskbarFrame(std::numeric_limits<double>::quiet_NaN(), 100.0, 1920.0));
     REQUIRE_FALSE(IsWithinTaskbarFrame(10.0, 20.0, 0.0));
+
+    REQUIRE(IsRunningIndicatorElementName(L"RunningIndicator"));
+    REQUIRE(IsRunningIndicatorElementName(L"RunningIndicatorElement"));
+    REQUIRE(IsRunningIndicatorElementName(L"AppRunningIndicator"));
+    REQUIRE_FALSE(IsRunningIndicatorElementName(L""));
+    REQUIRE_FALSE(IsRunningIndicatorElementName(L"BackgroundElement"));
+    REQUIRE_FALSE(IsRunningIndicatorElementName(L"AppIcon"));
+
+    REQUIRE(IsTaskListHoverBackgroundName(L"BackgroundElement"));
+    REQUIRE(IsTaskListHoverBackgroundName(L"HoverBackground"));
+    REQUIRE(IsTaskListHoverBackgroundName(L"SelectionBackground"));
+    REQUIRE(IsTaskListHoverBackgroundName(L"PointerOverBackground"));
+    REQUIRE_FALSE(IsTaskListHoverBackgroundName(L""));
+    REQUIRE_FALSE(IsTaskListHoverBackgroundName(L"RunningIndicator"));
+    REQUIRE_FALSE(IsTaskListHoverBackgroundName(L"AppIcon"));
 }
 
 TEST_CASE("Tap reply encodes protocol version, tracked count and flags") {

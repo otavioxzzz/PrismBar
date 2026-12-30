@@ -154,7 +154,7 @@
               VerticalAlignment="Bottom"
               BorderThickness="0,1,0,0">
               <Grid>
-                <!--  Floating capsule: outer specular shell, inner bevel, active pill and app icons as siblings so each layer has exact geometry  -->
+                <!--  Floating capsule: outer organic shell, convex lens, pointer reflection, inner bevel, active pill and app icons as siblings so each layer has exact geometry  -->
                 <Grid
                   x:Name="PreviewCapsule"
                   Height="44"
@@ -165,7 +165,23 @@
                     Background="Transparent"
                     BorderThickness="0"
                     CornerRadius="22" />
-                  <!--  Inner bevel nested 1.8 px inside the outer specular capsule  -->
+                  <!--  Internal convex lens gradient nested 1.8 px inside the outer rim  -->
+                  <Border
+                    x:Name="PreviewCapsuleLens"
+                    Margin="1.8"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    CornerRadius="20.2"
+                    IsHitTestVisible="False" />
+                  <!--  Pointer specular reflection following the pointer over the glass  -->
+                  <Border
+                    x:Name="PreviewCapsulePointer"
+                    Margin="1.8"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    CornerRadius="20.2"
+                    IsHitTestVisible="False" />
+                  <!--  Subtle inner bevel nested 1.8 px inside the outer organic rim  -->
                   <Border
                     x:Name="PreviewCapsuleBevel"
                     Margin="1.8"
@@ -259,47 +275,75 @@
                     </StackPanel>
                 </Grid>
 
-                <StackPanel
-                  Orientation="Horizontal"
-                  Margin="0,0,16,0"
-                  Spacing="10"
+                <!--  Secondary floating capsule around the system tray and clock  -->
+                <Grid
+                  x:Name="PreviewTrayCapsule"
+                  Height="44"
+                  Margin="0,0,10,0"
                   HorizontalAlignment="Right"
-                  VerticalAlignment="Center">
-                  <FontIcon
-                    Glyph="&#xE70E;"
-                    FontSize="12"
-                    Foreground="#E6FFFFFF"
-                    VerticalAlignment="Center" />
-                  <FontIcon
-                    Glyph="&#xE701;"
-                    FontSize="15"
-                    Foreground="#F2FFFFFF"
-                    VerticalAlignment="Center" />
-                  <FontIcon
-                    Glyph="&#xE767;"
-                    FontSize="15"
-                    Foreground="#F2FFFFFF"
-                    VerticalAlignment="Center" />
-                  <FontIcon
-                    Glyph="&#xE83F;"
-                    FontSize="15"
-                    Foreground="#F2FFFFFF"
-                    VerticalAlignment="Center" />
-                  <StackPanel Margin="4,0,0,0" VerticalAlignment="Center">
-                    <TextBlock
-                      Text="20:45"
-                      HorizontalAlignment="Right"
-                      FontSize="11"
-                      FontWeight="SemiBold"
-                      Foreground="White" />
-                    <TextBlock
-                      Text="30/12/2026"
-                      HorizontalAlignment="Right"
-                      FontSize="10"
-                      Foreground="White"
-                      Opacity="0.9" />
+                  VerticalAlignment="Center"
+                  Visibility="Collapsed">
+                  <Border
+                    x:Name="PreviewTrayOuter"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    CornerRadius="22" />
+                  <Border
+                    x:Name="PreviewTrayLens"
+                    Margin="1.8"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    CornerRadius="20.2"
+                    IsHitTestVisible="False" />
+                  <Border
+                    x:Name="PreviewTrayBevel"
+                    Margin="1.8"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    CornerRadius="20.2"
+                    IsHitTestVisible="False" />
+                  <StackPanel
+                    Orientation="Horizontal"
+                    Margin="12,0"
+                    Spacing="10"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center">
+                    <FontIcon
+                      Glyph="&#xE70E;"
+                      FontSize="12"
+                      Foreground="#E6FFFFFF"
+                      VerticalAlignment="Center" />
+                    <FontIcon
+                      Glyph="&#xE701;"
+                      FontSize="15"
+                      Foreground="#F2FFFFFF"
+                      VerticalAlignment="Center" />
+                    <FontIcon
+                      Glyph="&#xE767;"
+                      FontSize="15"
+                      Foreground="#F2FFFFFF"
+                      VerticalAlignment="Center" />
+                    <FontIcon
+                      Glyph="&#xE83F;"
+                      FontSize="15"
+                      Foreground="#F2FFFFFF"
+                      VerticalAlignment="Center" />
+                    <StackPanel Margin="4,0,0,0" VerticalAlignment="Center">
+                      <TextBlock
+                        Text="20:45"
+                        HorizontalAlignment="Right"
+                        FontSize="11"
+                        FontWeight="SemiBold"
+                        Foreground="White" />
+                      <TextBlock
+                        Text="30/12/2026"
+                        HorizontalAlignment="Right"
+                        FontSize="10"
+                        Foreground="White"
+                        Opacity="0.9" />
+                    </StackPanel>
                   </StackPanel>
-                </StackPanel>
+                </Grid>
               </Grid>
             </Border>
           </Grid>
@@ -549,7 +593,7 @@
 
         <controls:SettingsCard
           Header="Opacidade e intensidade"
-          Description="Escala proporcional a partir de 0% (apenas desfoque puro): Blur usa TintOpacity até 0.65 e TintLuminosityOpacity até 0.55 (sem borda); Acrylic usa TintOpacity até 0.45 e TintLuminosityOpacity até 0.18 (borda superior de 1px); Liquid Glass (Claro) usa tinta #FFFFFF com TintOpacity até 0.06 e TintLuminosityOpacity até 0.15; Liquid Glass (Escuro) usa tinta #0B0E14 com TintOpacity até 0.14 e TintLuminosityOpacity até 0.18; ambos com cápsula flutuante ultra-transparente, bisel duplo espesso de lente 3D (borda externa especular diagonal de 1.8 px e bisel interno de 1.0 px) e pílula de vidro interna destacando o ícone ativo."
+          Description="Escala proporcional a partir de 0% (apenas desfoque puro): Blur usa TintOpacity até 0.65 e TintLuminosityOpacity até 0.55 (sem borda); Acrylic usa TintOpacity até 0.45 e TintLuminosityOpacity até 0.18 (borda superior de 1px); Liquid Glass (Claro) usa tinta #FFFFFF com TintOpacity até 0.06 e TintLuminosityOpacity até 0.15; Liquid Glass (Escuro) usa tinta #0B0E14 com TintOpacity até 0.14 e TintLuminosityOpacity até 0.18; ambos com cápsula flutuante ultra-transparente, borda externa orgânica de 1.0 px (#60FFFFFF topo, #06FFFFFF laterais, #30FFFFFF base), lente convexa interna (#36FFFFFF → transparente em 35% → #1AFFFFFF), bisel interno sutil de 0.6 px, reflexo especular no ponteiro, pílula de vidro com mola de ~220 ms, cápsula na bandeja/relógio e limpeza dos indicadores nativos do Windows 11."
           CornerRadius="8">
           <controls:SettingsCard.HeaderIcon>
             <FontIcon Glyph="&#xE706;" />
@@ -569,6 +613,62 @@
               TextAlignment="Right"
               VerticalAlignment="Center"
               Style="{StaticResource BodyStrongTextBlockStyle}" />
+          </StackPanel>
+        </controls:SettingsCard>
+
+        <!--  Liquid Glass only: fine specular brightness and secondary tray capsule  -->
+        <controls:SettingsCard
+          Header="Acabamento do Liquid Glass"
+          Description="Controles exibidos apenas nos modos Liquid Glass. O brilho especular ajusta a intensidade da borda orgânica, da lente convexa e do reflexo que acompanha o ponteiro."
+          ContentAlignment="Vertical"
+          CornerRadius="8"
+          Visibility="{x:Bind ViewModel.IsLiquidGlassVisibility, Mode=OneWay}">
+          <controls:SettingsCard.HeaderIcon>
+            <FontIcon Glyph="&#xE790;" />
+          </controls:SettingsCard.HeaderIcon>
+          <StackPanel Spacing="14">
+            <Grid ColumnSpacing="12">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <StackPanel Spacing="2" VerticalAlignment="Center">
+                <TextBlock
+                  Text="Intensidade do Brilho Especular"
+                  Style="{StaticResource BodyStrongTextBlockStyle}" />
+                <TextBlock
+                  Text="Escala a borda externa orgânica, a lente convexa interna e o reflexo especular do ponteiro."
+                  TextWrapping="Wrap"
+                  Style="{StaticResource CaptionTextBlockStyle}"
+                  Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+              </StackPanel>
+              <StackPanel
+                Grid.Column="1"
+                Orientation="Horizontal"
+                Spacing="12"
+                VerticalAlignment="Center">
+                <Slider
+                  Width="220"
+                  Minimum="0"
+                  Maximum="100"
+                  StepFrequency="1"
+                  Value="{x:Bind ViewModel.SpecularIntensityPercent, Mode=TwoWay}"
+                  VerticalAlignment="Center"
+                  AutomationProperties.Name="Intensidade do Brilho Especular" />
+                <TextBlock
+                  Width="44"
+                  Text="{x:Bind ViewModel.SpecularIntensityText, Mode=OneWay}"
+                  TextAlignment="Right"
+                  VerticalAlignment="Center"
+                  Style="{StaticResource BodyStrongTextBlockStyle}" />
+              </StackPanel>
+            </Grid>
+            <ToggleSwitch
+              Header="Cápsula na Bandeja/Relógio"
+              OnContent="Ativada"
+              OffContent="Desativada"
+              IsOn="{x:Bind ViewModel.TrayCapsule, Mode=TwoWay}"
+              AutomationProperties.Name="Cápsula na Bandeja/Relógio" />
           </StackPanel>
         </controls:SettingsCard>
 

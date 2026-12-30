@@ -28,6 +28,23 @@
         "liquid-glass-dark"
       ]
     },
+    "liquidGlass": {
+      "description": "Optional Liquid Glass tuning. Older schemaVersion 2 documents without this section use the safe defaults (specularIntensity 1.0, trayCapsule true).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "specularIntensity": {
+          "description": "Pointer specular reflection and outer organic rim strength in the inclusive range 0.0 to 1.0. Defaults to 1.0 when omitted.",
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0
+        },
+        "trayCapsule": {
+          "description": "Render the secondary floating capsule around the system tray and clock while a Liquid Glass mode is active. Defaults to true when omitted.",
+          "type": "boolean"
+        }
+      }
+    },
     "taskbar": {
       "type": "object",
       "additionalProperties": false,

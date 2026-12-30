@@ -82,6 +82,8 @@ public sealed partial class AppearancePage : Page
         if (e.PropertyName is nameof(MainViewModel.SelectedMode)
             or nameof(MainViewModel.TintColor)
             or nameof(MainViewModel.TintOpacity)
+            or nameof(MainViewModel.SpecularIntensity)
+            or nameof(MainViewModel.TrayCapsule)
             or nameof(MainViewModel.PreviewSummary))
         {
             UpdatePreview();
@@ -98,6 +100,7 @@ public sealed partial class AppearancePage : Page
         var mode = _subscribedViewModel.SelectedMode;
         var tint = _subscribedViewModel.TintColorValue;
         var opacity = Math.Clamp(_subscribedViewModel.TintOpacity, 0.0, 1.0);
+        var intensity = Math.Clamp(_subscribedViewModel.SpecularIntensity, 0.0, 1.0);
         var liquidGlass = PrismModeIds.IsLiquidGlass(mode);
 
         if (liquidGlass)
@@ -108,9 +111,19 @@ public sealed partial class AppearancePage : Page
             PreviewTaskbarBar.BorderBrush = new SolidColorBrush(TransparentColor);
 
             PreviewCapsuleOuter.Background = LiquidGlassPreview.CreateFillBrush(mode, opacity);
-            PreviewCapsuleOuter.BorderBrush = LiquidGlassPreview.CreateSpecularBrush(mode);
+            PreviewCapsuleOuter.BorderBrush = LiquidGlassPreview.CreateSpecularBrush(mode, intensity);
             PreviewCapsuleOuter.BorderThickness = new Thickness(LiquidGlassPreview.SpecularStrokeThickness);
             PreviewCapsuleOuter.CornerRadius = new CornerRadius(LiquidGlassCapsuleRadius);
+
+            // Internal convex lens: #36FFFFFF top, transparent at 0.35, #1AFFFFFF base.
+            PreviewCapsuleLens.Background = LiquidGlassPreview.CreateConvexLensBrush(intensity);
+            PreviewCapsuleLens.Margin = new Thickness(LiquidGlassPreview.InnerBevelInset);
+            PreviewCapsuleLens.CornerRadius = new CornerRadius(LiquidGlassCapsuleRadius - LiquidGlassPreview.InnerBevelInset);
+
+            // Pointer specular reflection: centered preview glow scaled by intensity.
+            PreviewCapsulePointer.Background = LiquidGlassPreview.CreatePointerHighlightBrush(0.5, intensity, 1.0);
+            PreviewCapsulePointer.Margin = new Thickness(LiquidGlassPreview.InnerBevelInset);
+            PreviewCapsulePointer.CornerRadius = new CornerRadius(LiquidGlassCapsuleRadius - LiquidGlassPreview.InnerBevelInset);
 
             // Inner bevel: Width/Height - 3.6, Margin +1.8 px, radius (Height - 3.6) / 2.
             PreviewCapsuleBevel.Background = LiquidGlassPreview.CreateInnerBevelFillBrush();
@@ -128,9 +141,29 @@ public sealed partial class AppearancePage : Page
 
             PreviewCapsuleOuter.Shadow = new ThemeShadow();
             PreviewCapsuleOuter.Translation = new Vector3(0.0f, 0.0f, (float)LiquidGlassPreview.ElevationZ);
+
+            // Secondary floating capsule wrapping the tray/clock cluster.
+            PreviewTrayCapsule.Visibility = _subscribedViewModel.TrayCapsule
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+            PreviewTrayOuter.Background = LiquidGlassPreview.CreateFillBrush(mode, opacity);
+            PreviewTrayOuter.BorderBrush = LiquidGlassPreview.CreateSpecularBrush(mode, intensity);
+            PreviewTrayOuter.BorderThickness = new Thickness(LiquidGlassPreview.SpecularStrokeThickness);
+            PreviewTrayOuter.CornerRadius = new CornerRadius(LiquidGlassCapsuleRadius);
+            PreviewTrayLens.Background = LiquidGlassPreview.CreateConvexLensBrush(intensity);
+            PreviewTrayLens.Margin = new Thickness(LiquidGlassPreview.InnerBevelInset);
+            PreviewTrayLens.CornerRadius = new CornerRadius(LiquidGlassCapsuleRadius - LiquidGlassPreview.InnerBevelInset);
+            PreviewTrayBevel.Background = LiquidGlassPreview.CreateInnerBevelFillBrush();
+            PreviewTrayBevel.BorderBrush = LiquidGlassPreview.CreateInnerBevelStrokeBrush();
+            PreviewTrayBevel.BorderThickness = new Thickness(LiquidGlassPreview.InnerBevelStrokeThickness);
+            PreviewTrayBevel.Margin = new Thickness(LiquidGlassPreview.InnerBevelInset);
+            PreviewTrayBevel.CornerRadius = new CornerRadius(LiquidGlassCapsuleRadius - LiquidGlassPreview.InnerBevelInset);
             return;
         }
 
+        PreviewTrayCapsule.Visibility = Visibility.Collapsed;
+        PreviewCapsuleLens.Background = new SolidColorBrush(TransparentColor);
+        PreviewCapsulePointer.Background = new SolidColorBrush(TransparentColor);
         PreviewCapsuleBevel.Background = new SolidColorBrush(TransparentColor);
         PreviewCapsuleBevel.BorderBrush = new SolidColorBrush(TransparentColor);
         PreviewCapsuleBevel.BorderThickness = new Thickness(0);

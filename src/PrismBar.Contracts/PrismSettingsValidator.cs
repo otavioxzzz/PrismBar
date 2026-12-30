@@ -60,6 +60,8 @@ public static partial class PrismSettingsValidator
     public const double MaxOpacity = 1.0;
     public const double MinBlurRadius = 0.0;
     public const double MaxBlurRadius = 64.0;
+    public const double MinSpecularIntensity = 0.0;
+    public const double MaxSpecularIntensity = 1.0;
 
     public static IReadOnlyList<string> Validate(PrismSettings? settings)
     {
@@ -82,6 +84,7 @@ public static partial class PrismSettingsValidator
         }
 
         ValidateTaskbar(settings.Taskbar, errors);
+        ValidateLiquidGlass(settings.LiquidGlass, errors);
         ValidateBehavior(settings.Behavior, errors);
         return errors;
     }
@@ -125,6 +128,22 @@ public static partial class PrismSettingsValidator
             taskbar.BlurRadius > MaxBlurRadius)
         {
             errors.Add("taskbar.blurRadius must be between 0 and 64.");
+        }
+    }
+
+    private static void ValidateLiquidGlass(LiquidGlassSettings? liquidGlass, List<string> errors)
+    {
+        if (liquidGlass is null)
+        {
+            errors.Add("liquidGlass is required.");
+            return;
+        }
+
+        if (!double.IsFinite(liquidGlass.SpecularIntensity) ||
+            liquidGlass.SpecularIntensity < MinSpecularIntensity ||
+            liquidGlass.SpecularIntensity > MaxSpecularIntensity)
+        {
+            errors.Add("liquidGlass.specularIntensity must be between 0.0 and 1.0.");
         }
     }
 

@@ -19,10 +19,23 @@ public sealed record PrismSettings
     [JsonPropertyName("taskbar")]
     public TaskbarSettings Taskbar { get; init; } = new();
 
+    [JsonPropertyName("liquidGlass")]
+    public LiquidGlassSettings LiquidGlass { get; init; } = new();
+
     [JsonPropertyName("behavior")]
     public BehaviorSettings Behavior { get; init; } = new();
 
     public static PrismSettings CreateDefault() => new();
+}
+
+/// <summary>Liquid Glass optics and tray capsule controls.</summary>
+public sealed record LiquidGlassSettings
+{
+    [JsonPropertyName("specularIntensity")]
+    public double SpecularIntensity { get; init; } = 1.0;
+
+    [JsonPropertyName("trayCapsule")]
+    public bool TrayCapsule { get; init; } = true;
 }
 
 /// <summary>Visual parameters applied to taskbars.</summary>

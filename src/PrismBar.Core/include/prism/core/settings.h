@@ -20,6 +20,11 @@ struct TaskbarSettings {
     double blurRadius{24.0};
 };
 
+struct LiquidGlassSettings {
+    double specularIntensity{1.0};
+    bool trayCapsule{true};
+};
+
 struct BehaviorSettings {
     bool applyOnStartup{true};
     bool restoreOnExit{true};
@@ -30,6 +35,7 @@ struct PrismSettings {
     int schemaVersion{kSettingsSchemaVersion};
     std::wstring activeMode{L"default"};
     TaskbarSettings taskbar{};
+    LiquidGlassSettings liquidGlass{};
     BehaviorSettings behavior{};
 };
 

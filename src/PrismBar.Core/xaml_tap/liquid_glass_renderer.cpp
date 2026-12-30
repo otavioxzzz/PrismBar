@@ -9,19 +9,24 @@
 
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Foundation.Numerics.h>
-#include <winrt/Windows.UI.h>
+#include <winrt/Windows.UI.Input.h>
 
 namespace prism::core::xaml_tap {
 namespace {
 
+namespace wuc = winrt::Windows::UI::Composition;
 namespace wux = winrt::Windows::UI::Xaml;
 namespace wuxc = winrt::Windows::UI::Xaml::Controls;
+namespace wuxh = winrt::Windows::UI::Xaml::Hosting;
+namespace wuxi = winrt::Windows::UI::Xaml::Input;
 namespace wuxm = winrt::Windows::UI::Xaml::Media;
 namespace wuxs = winrt::Windows::UI::Xaml::Shapes;
 namespace wf = winrt::Windows::Foundation;
 namespace wfn = winrt::Windows::Foundation::Numerics;
 
 constexpr double kLayoutEpsilon = 0.25;
+constexpr double kPointerHalfWidth = 0.24;
+constexpr double kHoverFadeTauMs = 65.0;
 
 bool is_unset(wf::IInspectable const& value) {
     return !value || value == wux::DependencyProperty::UnsetValue();
@@ -65,17 +70,19 @@ wuxm::LinearGradientBrush make_gradient_brush(const double* offsets,
     return brush;
 }
 
-/// Outer capsule specular rim: diagonal high-contrast LinearGradientBrush
-/// with pure bright white (#F5FFFFFF) peaks at the top-left and bottom-right
-/// corners and a softened middle (#40FFFFFF Light / #28FFFFFF Dark).
-wuxm::LinearGradientBrush make_specular_brush(FillMode mode) {
-    constexpr double kOffsets[kLiquidGlassSpecularStopCount] = {0.0, 0.5, 1.0};
+/// Outer capsule organic rim: vertical LinearGradientBrush with a bright top
+/// (#60FFFFFF), barely-there sides (#06FFFFFF) and a gentle base (#30FFFFFF),
+/// with every alpha scaled by the user's specular intensity.
+wuxm::LinearGradientBrush make_specular_brush(FillMode mode, double intensity) {
     std::uint32_t stops[kLiquidGlassSpecularStopCount]{};
     for (std::size_t index = 0; index < kLiquidGlassSpecularStopCount; ++index) {
-        const std::uint8_t alpha = LiquidGlassSpecularAlpha(mode, kOffsets[index]);
-        stops[index] = (static_cast<std::uint32_t>(alpha) << 24) | (kLiquidGlassSpecularRgb & 0x00FFFFFFu);
+        stops[index] =
+            LiquidGlassSpecularArgb(mode, kLiquidGlassSpecularStopOffsets[index], intensity);
     }
-    return make_gradient_brush(kOffsets, stops, kLiquidGlassSpecularStopCount, false);
+    return make_gradient_brush(kLiquidGlassSpecularStopOffsets,
+                               stops,
+                               kLiquidGlassSpecularStopCount,
+                               true);
 }
 
 /// Inner bevel Stroke: inverted diagonal gradient with refraction shadow at
@@ -96,6 +103,35 @@ wuxm::LinearGradientBrush make_inner_bevel_fill_brush() {
                                true);
 }
 
+/// Internal convex-lens gradient: #36FFFFFF at 0.0, transparent at 0.35 and
+/// #1AFFFFFF at 1.0, scaled by the specular intensity.
+wuxm::LinearGradientBrush make_convex_lens_brush(double intensity) {
+    std::uint32_t stops[kLiquidGlassConvexLensStopCount]{};
+    for (std::size_t index = 0; index < kLiquidGlassConvexLensStopCount; ++index) {
+        stops[index] = ScaleArgbIntensity(kLiquidGlassConvexLensStops[index], intensity);
+    }
+    return make_gradient_brush(kLiquidGlassConvexLensStopOffsets,
+                               stops,
+                               kLiquidGlassConvexLensStopCount,
+                               true);
+}
+
+/// Horizontal pointer specular reflection with transparent ends and a luminous
+/// white midpoint whose position and strength are updated while the pointer
+/// moves over the glass.
+wuxm::LinearGradientBrush make_pointer_brush() {
+    wuxm::LinearGradientBrush brush;
+    brush.StartPoint(wf::Point{static_cast<float>(0.5 - kPointerHalfWidth), 0.5f});
+    brush.EndPoint(wf::Point{static_cast<float>(0.5 + kPointerHalfWidth), 0.5f});
+    for (double offset : {0.0, 0.5, 1.0}) {
+        wuxm::GradientStop stop;
+        stop.Offset(offset);
+        stop.Color(color_from_argb(0x00FFFFFFu));
+        brush.GradientStops().Append(stop);
+    }
+    return brush;
+}
+
 void apply_elevation(wuxs::Shape const& shape) noexcept {
     try {
         wuxm::ThemeShadow shadow;
@@ -113,6 +149,11 @@ bool layouts_close(const CapsuleLayout& left, const CapsuleLayout& right) noexce
            std::abs(left.height - right.height) <= kLayoutEpsilon;
 }
 
+bool capsules_usable(const CapsuleLayout& layout) noexcept {
+    return IsUsableDimension(layout.width) && IsUsableDimension(layout.height) &&
+           std::isfinite(layout.left) && std::isfinite(layout.top);
+}
+
 bool pills_close(const PillLayout& left, const PillLayout& right) noexcept {
     const bool leftValid = IsUsablePill(left);
     const bool rightValid = IsUsablePill(right);
@@ -126,6 +167,49 @@ bool pills_close(const PillLayout& left, const PillLayout& right) noexcept {
            std::abs(left.top - right.top) <= kLayoutEpsilon &&
            std::abs(left.width - right.width) <= kLayoutEpsilon &&
            std::abs(left.height - right.height) <= kLayoutEpsilon;
+}
+
+wuxs::Rectangle make_overlay_rectangle() {
+    wuxs::Rectangle rectangle;
+    rectangle.IsHitTestVisible(false);
+    rectangle.HorizontalAlignment(wux::HorizontalAlignment::Left);
+    rectangle.VerticalAlignment(wux::VerticalAlignment::Top);
+    rectangle.Visibility(wux::Visibility::Collapsed);
+    return rectangle;
+}
+
+void apply_rounded_geometry(wuxs::Rectangle const& rectangle,
+                            double left,
+                            double top,
+                            double width,
+                            double height,
+                            double radius,
+                            bool inCanvas) noexcept {
+    try {
+        if (!rectangle || !IsUsableDimension(width) || !IsUsableDimension(height) ||
+            !std::isfinite(left) || !std::isfinite(top)) {
+            rectangle.Visibility(wux::Visibility::Collapsed);
+            return;
+        }
+        rectangle.HorizontalAlignment(wux::HorizontalAlignment::Left);
+        rectangle.VerticalAlignment(wux::VerticalAlignment::Top);
+        if (inCanvas) {
+            wuxc::Canvas::SetLeft(rectangle, left);
+            wuxc::Canvas::SetTop(rectangle, top);
+            rectangle.Margin(wux::Thickness{0.0f, 0.0f, 0.0f, 0.0f});
+        } else {
+            rectangle.Margin(wux::Thickness{static_cast<float>(left),
+                                            static_cast<float>(top),
+                                            0.0f,
+                                            0.0f});
+        }
+        rectangle.Width(width);
+        rectangle.Height(height);
+        const double clampedRadius = (std::isfinite(radius) && radius > 0.0) ? radius : 0.0;
+        rectangle.RadiusX(clampedRadius);
+        rectangle.RadiusY(clampedRadius);
+    } catch (...) {
+    }
 }
 
 /// Inspects the VisualStateManager groups of one element inside a taskbar app
@@ -162,6 +246,15 @@ void inspect_button_activity(wux::FrameworkElement const& element,
     }
 }
 
+double smooth_toward(double current, double target, double deltaMs, double tauMs) noexcept {
+    if (!std::isfinite(deltaMs) || deltaMs <= 0.0 || tauMs <= 0.0) {
+        return target;
+    }
+    const double alpha = 1.0 - std::exp(-deltaMs / tauMs);
+    const double next = current + ((target - current) * alpha);
+    return std::isfinite(next) ? next : target;
+}
+
 } // namespace
 
 LiquidGlassRenderer::~LiquidGlassRenderer() {
@@ -189,33 +282,42 @@ wuxm::AcrylicBrush LiquidGlassRenderer::MakeMaterialBrush(FillMode mode, double 
 void LiquidGlassRenderer::apply_shape(wuxs::Shape const& shape,
                                       bool stroke,
                                       FillMode mode,
-                                      double sliderOpacity) noexcept {
+                                      double sliderOpacity,
+                                      double specularIntensity,
+                                      bool trayCapsule) noexcept {
     try {
         if (!shape) {
             return;
         }
         mode_ = mode;
+        sliderOpacity_ = std::clamp(std::isfinite(sliderOpacity) ? sliderOpacity : 0.0, 0.0, 1.0);
+        specularIntensity_ =
+            std::clamp(std::isfinite(specularIntensity) ? specularIntensity : 1.0, 0.0, 1.0);
+        trayCapsuleEnabled_ = trayCapsule;
+
         GlassShape& entry = ensure_shape(shape, stroke);
         if (!entry.saved) {
             capture_shape(entry);
         }
         entry.stroke = stroke;
         if (entry.stroke) {
-            // Inner bevel: nested exactly inside the outer capsule, with an
-            // inverted 1.0 px refraction stroke and a subtle vertical fill.
+            // Inner bevel: nested inside the outer capsule, 0.6 px inverted
+            // refraction stroke and subtle vertical fill.
             shape.Fill(make_inner_bevel_fill_brush());
             shape.Stroke(make_inner_bevel_stroke_brush());
             shape.StrokeThickness(kLiquidGlassInnerBevelStrokeThickness);
             shape.IsHitTestVisible(false);
         } else {
-            // Outer capsule: ultra-transparent acrylic body plus the thick
-            // 1.8 px diagonal specular stroke and ThemeShadow elevation.
-            shape.Fill(MakeMaterialBrush(mode, sliderOpacity));
-            shape.Stroke(make_specular_brush(mode));
+            // Outer capsule: ultra-transparent acrylic body plus the 1.0 px
+            // organic vertical rim and soft composition elevation.
+            shape.Fill(MakeMaterialBrush(mode, sliderOpacity_));
+            shape.Stroke(make_specular_brush(mode, specularIntensity_));
             shape.StrokeThickness(kLiquidGlassSpecularStrokeThickness);
-            apply_elevation(shape);
+            if (!ensure_composition_shadow(shape)) {
+                apply_elevation(shape);
+            }
         }
-        update_pill_style();
+        update_overlay_styles();
         if (hasLayout_) {
             apply_entry_layout(entry, currentLayout_);
         }
@@ -240,6 +342,9 @@ bool LiquidGlassRenderer::refresh_layout(HWND controlWindow,
     try {
         if (shapes_.empty()) {
             return false;
+        }
+        if (controlWindow != nullptr) {
+            controlWindow_ = controlWindow;
         }
 
         wuxs::Shape reference{nullptr};
@@ -267,6 +372,7 @@ bool LiquidGlassRenderer::refresh_layout(HWND controlWindow,
         if (!taskbarFrame) {
             return false;
         }
+        (void)ensure_pointer_hooks(taskbarFrame);
         const double parentWidth = taskbarFrame.ActualWidth();
         const double parentHeight = taskbarFrame.ActualHeight();
 
@@ -276,13 +382,19 @@ bool LiquidGlassRenderer::refresh_layout(HWND controlWindow,
         bool activeFound = false;
         double activeLeft = 0.0;
         double activeRight = 0.0;
+        bool trayFound = false;
+        double trayLeft = 0.0;
+        double trayRight = 0.0;
         if (!measure_buttons(taskbarFrame,
                              contentLeft,
                              contentRight,
                              buttons,
                              activeFound,
                              activeLeft,
-                             activeRight)) {
+                             activeRight,
+                             trayFound,
+                             trayLeft,
+                             trayRight)) {
             return false;
         }
 
@@ -292,15 +404,21 @@ bool LiquidGlassRenderer::refresh_layout(HWND controlWindow,
             return false;
         }
 
-        // Inner glass pill: only when the focused app button could be
-        // identified and the pill element could be safely attached. Any
-        // failure here fails closed (no pill) while keeping the capsule bevel.
+        const bool overlaysReady = ensure_overlays(reference);
         PillLayout pill{};
-        if (activeFound) {
+        if (activeFound && overlaysReady) {
             pill = ComputePillLayout(layout, activeLeft, activeRight);
-            if (!IsUsablePill(pill) || !ensure_pill(reference)) {
+            if (!IsUsablePill(pill)) {
                 pill = PillLayout{};
             }
+        }
+
+        CapsuleLayout tray{};
+        const bool trayAvailable = overlaysReady && trayCapsuleEnabled_ && trayFound &&
+                                   std::isfinite(trayLeft) && std::isfinite(trayRight) &&
+                                   trayRight > trayLeft;
+        if (trayAvailable) {
+            tray = ComputeTrayCapsuleLayout(parentWidth, parentHeight, trayLeft, trayRight);
         }
 
         targetLayout = layout;
@@ -312,6 +430,8 @@ bool LiquidGlassRenderer::refresh_layout(HWND controlWindow,
 
         const bool previousPillVisible = IsUsablePill(targetPill_);
         const bool pillValid = IsUsablePill(pill);
+        const bool trayValid = capsules_usable(tray);
+        const bool previousTrayVisible = trayWasUsable_;
 
         if (!hasLayout_) {
             currentLayout_ = layout;
@@ -319,9 +439,16 @@ bool LiquidGlassRenderer::refresh_layout(HWND controlWindow,
             currentPill_ = pill;
             targetPill_ = pill;
             animationStartPill_ = pill;
+            currentTray_ = tray;
+            targetTray_ = tray;
+            animationStartTray_ = tray;
+            trayWasUsable_ = trayValid;
             hasLayout_ = true;
             animating_ = false;
+            pillMotion_ = false;
+            trayMotion_ = false;
             apply_layout_to_all(layout);
+            apply_tray_layout(tray);
             apply_pill_layout(pill);
             return true;
         }
@@ -334,32 +461,52 @@ bool LiquidGlassRenderer::refresh_layout(HWND controlWindow,
 
         targetLayout_ = layout;
         targetPill_ = pill;
+        targetTray_ = tray;
 
         if (!animate) {
             stop_timer();
             animating_ = false;
+            pillMotion_ = false;
+            trayMotion_ = false;
             currentLayout_ = layout;
             currentPill_ = pill;
             animationStartPill_ = pill;
+            currentTray_ = tray;
+            animationStartTray_ = tray;
+            trayWasUsable_ = trayValid;
             apply_layout_to_all(layout);
             apply_pill_layout(pill);
+            apply_tray_layout(tray);
             return true;
         }
 
-        if (!capsuleChanged && !pillChanged) {
+        bool trayNeedsAnimation = false;
+        if (!trayValid) {
+            currentTray_ = CapsuleLayout{};
+            animationStartTray_ = CapsuleLayout{};
+            trayWasUsable_ = false;
+            apply_tray_layout(CapsuleLayout{});
+        } else if (!previousTrayVisible) {
+            currentTray_ = tray;
+            animationStartTray_ = tray;
+            trayWasUsable_ = true;
+            apply_tray_layout(tray);
+        } else {
+            trayNeedsAnimation = !layouts_close(currentTray_, tray);
+            animationStartTray_ = currentTray_;
+            trayWasUsable_ = true;
+        }
+
+        if (!capsuleChanged && !pillChanged && !trayNeedsAnimation) {
             return true;
         }
 
         bool pillNeedsAnimation = false;
         if (!pillValid) {
-            // No active app: hide the pill immediately (fail-closed) and let
-            // the capsule finish any pending geometry animation.
             currentPill_ = PillLayout{};
             animationStartPill_ = PillLayout{};
             apply_pill_layout(PillLayout{});
         } else if (!previousPillVisible) {
-            // Pill appearing: place it directly around the active icon; only
-            // subsequent active-window changes animate.
             currentPill_ = pill;
             animationStartPill_ = pill;
             apply_pill_layout(pill);
@@ -368,24 +515,28 @@ bool LiquidGlassRenderer::refresh_layout(HWND controlWindow,
             animationStartPill_ = currentPill_;
         }
 
-        if (!animating_ && !capsuleChanged && !pillNeedsAnimation) {
-            apply_layout_to_all(currentLayout_);
-            return true;
-        }
-
         animationStartLayout_ = currentLayout_;
         if (pillValid && previousPillVisible) {
             animationStartPill_ = currentPill_;
         }
         animationStartTick_ = GetTickCount64();
+        lastTick_ = 0;
         animating_ = true;
+        pillMotion_ = pillValid && previousPillVisible && pillNeedsAnimation;
+        trayMotion_ = trayNeedsAnimation;
         if (!start_timer(controlWindow)) {
             animating_ = false;
+            pillMotion_ = false;
+            trayMotion_ = false;
             currentLayout_ = layout;
             currentPill_ = pill;
             animationStartPill_ = pill;
+            currentTray_ = tray;
+            animationStartTray_ = tray;
+            trayWasUsable_ = trayValid;
             apply_layout_to_all(layout);
             apply_pill_layout(pill);
+            apply_tray_layout(tray);
         }
         return true;
     } catch (...) {
@@ -395,33 +546,57 @@ bool LiquidGlassRenderer::refresh_layout(HWND controlWindow,
 
 bool LiquidGlassRenderer::tick_animation() noexcept {
     try {
-        if (!animating_) {
-            stop_timer();
-            return false;
-        }
         const unsigned long long now = GetTickCount64();
-        const double elapsed = now >= animationStartTick_
-            ? static_cast<double>(now - animationStartTick_)
-            : 0.0;
-        const double raw = elapsed / kLiquidGlassAnimationDurationMs;
-        const double progress = raw >= 1.0 ? 1.0 : (raw <= 0.0 ? 0.0 : raw);
-        currentLayout_ = InterpolateCapsuleLayout(animationStartLayout_, targetLayout_, progress);
-        apply_layout_to_all(currentLayout_);
-        if (IsUsablePill(targetPill_)) {
-            currentPill_ = IsUsablePill(animationStartPill_)
-                ? InterpolatePillLayout(animationStartPill_, targetPill_, progress)
-                : targetPill_;
-            apply_pill_layout(currentPill_);
-        } else {
-            currentPill_ = PillLayout{};
-            apply_pill_layout(PillLayout{});
-        }
-        if (progress >= 1.0) {
-            currentLayout_ = targetLayout_;
-            currentPill_ = targetPill_;
+        const double deltaMs = lastTick_ != 0 && now >= lastTick_
+            ? static_cast<double>(now - lastTick_)
+            : 15.0;
+        lastTick_ = now;
+
+        bool running = false;
+        if (animating_) {
+            const double elapsed = now >= animationStartTick_
+                ? static_cast<double>(now - animationStartTick_)
+                : 0.0;
+            const double raw = elapsed / kLiquidGlassAnimationDurationMs;
+            const double progress = raw >= 1.0 ? 1.0 : (raw <= 0.0 ? 0.0 : raw);
+            currentLayout_ = InterpolateCapsuleLayout(animationStartLayout_, targetLayout_, progress);
             apply_layout_to_all(currentLayout_);
-            apply_pill_layout(currentPill_);
-            animating_ = false;
+            if (IsUsablePill(targetPill_)) {
+                currentPill_ = IsUsablePill(animationStartPill_)
+                    ? InterpolatePillLayout(animationStartPill_, targetPill_, progress, pillMotion_)
+                    : targetPill_;
+                apply_pill_layout(currentPill_);
+            } else {
+                currentPill_ = PillLayout{};
+                apply_pill_layout(PillLayout{});
+            }
+            if (capsules_usable(targetTray_)) {
+                currentTray_ = capsules_usable(animationStartTray_)
+                    ? InterpolateCapsuleLayout(animationStartTray_, targetTray_, progress)
+                    : targetTray_;
+                apply_tray_layout(currentTray_);
+            } else {
+                currentTray_ = CapsuleLayout{};
+                apply_tray_layout(CapsuleLayout{});
+            }
+            if (progress >= 1.0) {
+                currentLayout_ = targetLayout_;
+                currentPill_ = targetPill_;
+                currentTray_ = targetTray_;
+                apply_layout_to_all(currentLayout_);
+                apply_pill_layout(currentPill_);
+                apply_tray_layout(currentTray_);
+                animating_ = false;
+                pillMotion_ = false;
+                trayMotion_ = false;
+            } else {
+                running = true;
+            }
+        }
+
+        const bool pointerRunning = update_pointer_smoothing(deltaMs);
+        const bool hoverRunning = update_hover_smoothing(deltaMs);
+        if (!running && !pointerRunning && !hoverRunning) {
             stop_timer();
             return false;
         }
@@ -435,21 +610,48 @@ bool LiquidGlassRenderer::tick_animation() noexcept {
 
 void LiquidGlassRenderer::forget_shape(wuxs::Shape const& shape) noexcept {
     try {
+        bool wasReference = false;
+        bool removed = false;
         for (auto it = shapes_.begin(); it != shapes_.end(); ++it) {
             const wuxs::Shape existing = it->shape.get();
             if (existing && existing == shape) {
-                const bool wasReference = !it->stroke;
+                wasReference = !it->stroke;
                 restore_shape(*it);
                 shapes_.erase(it);
-                if (wasReference) {
-                    remove_pill();
-                }
+                removed = true;
                 break;
             }
         }
+        if (!removed) {
+            return;
+        }
+        if (wasReference) {
+            remove_overlays();
+            remove_composition_shadow();
+            restore_artifacts();
+            release_button_hover();
+            hasLayout_ = false;
+            animating_ = false;
+            pillMotion_ = false;
+            trayMotion_ = false;
+            currentLayout_ = CapsuleLayout{};
+            targetLayout_ = CapsuleLayout{};
+            animationStartLayout_ = CapsuleLayout{};
+            currentPill_ = PillLayout{};
+            targetPill_ = PillLayout{};
+            animationStartPill_ = PillLayout{};
+            currentTray_ = CapsuleLayout{};
+            targetTray_ = CapsuleLayout{};
+            animationStartTray_ = CapsuleLayout{};
+            trayWasUsable_ = false;
+        }
         if (shapes_.empty()) {
             stop_timer();
-            remove_pill();
+            release_pointer_hooks();
+            remove_overlays();
+            remove_composition_shadow();
+            restore_artifacts();
+            release_button_hover();
             hasLayout_ = false;
             animating_ = false;
             currentLayout_ = CapsuleLayout{};
@@ -458,6 +660,11 @@ void LiquidGlassRenderer::forget_shape(wuxs::Shape const& shape) noexcept {
             currentPill_ = PillLayout{};
             targetPill_ = PillLayout{};
             animationStartPill_ = PillLayout{};
+            currentTray_ = CapsuleLayout{};
+            targetTray_ = CapsuleLayout{};
+            animationStartTray_ = CapsuleLayout{};
+            trayWasUsable_ = false;
+            mode_ = FillMode::Default;
         }
     } catch (...) {
     }
@@ -466,18 +673,41 @@ void LiquidGlassRenderer::forget_shape(wuxs::Shape const& shape) noexcept {
 void LiquidGlassRenderer::restore_all() noexcept {
     stop_timer();
     animating_ = false;
+    pillMotion_ = false;
+    trayMotion_ = false;
+    release_pointer_hooks();
+    release_button_hover();
+    restore_artifacts();
+    remove_composition_shadow();
     for (GlassShape& entry : shapes_) {
         restore_shape(entry);
     }
     shapes_.clear();
-    remove_pill();
+    remove_overlays();
     hasLayout_ = false;
+    trayWasUsable_ = false;
     currentLayout_ = CapsuleLayout{};
     targetLayout_ = CapsuleLayout{};
     animationStartLayout_ = CapsuleLayout{};
     currentPill_ = PillLayout{};
     targetPill_ = PillLayout{};
     animationStartPill_ = PillLayout{};
+    currentTray_ = CapsuleLayout{};
+    targetTray_ = CapsuleLayout{};
+    animationStartTray_ = CapsuleLayout{};
+    pointerFocus_ = 0.5;
+    pointerTargetFocus_ = 0.5;
+    pointerOpacity_ = 0.0;
+    pointerTargetOpacity_ = 0.0;
+    pointerActive_ = false;
+    hoverOpacity_ = 0.0;
+    hoverTargetOpacity_ = 0.0;
+    hoverVisible_ = false;
+    hoverLayout_ = PillLayout{};
+    specularIntensity_ = 1.0;
+    trayCapsuleEnabled_ = true;
+    lastTick_ = 0;
+    controlWindow_ = nullptr;
     mode_ = FillMode::Default;
 }
 
@@ -602,9 +832,13 @@ void LiquidGlassRenderer::apply_layout_to_all(const CapsuleLayout& layout) noexc
     for (GlassShape& entry : shapes_) {
         apply_entry_layout(entry, layout);
     }
+    if (compositionShadowActive_) {
+        update_composition_shadow(layout);
+    }
+    apply_main_overlays(layout);
 }
 
-bool LiquidGlassRenderer::ensure_pill(wuxs::Shape const& reference) noexcept {
+bool LiquidGlassRenderer::ensure_overlays(wuxs::Shape const& reference) noexcept {
     try {
         if (!reference) {
             return false;
@@ -612,31 +846,21 @@ bool LiquidGlassRenderer::ensure_pill(wuxs::Shape const& reference) noexcept {
         const wux::DependencyObject parentObject = wuxm::VisualTreeHelper::GetParent(reference);
         const auto panel = parentObject ? parentObject.try_as<wuxc::Panel>() : nullptr;
         if (!panel) {
-            remove_pill();
+            remove_overlays();
             return false;
         }
-        if (pill_) {
-            const wuxc::Panel existingParent = pillParent_.get();
+        if (overlaysReady_) {
+            const wuxc::Panel existingParent = overlayParent_.get();
             if (existingParent && existingParent == panel) {
                 return true;
             }
         }
-        remove_pill();
+        remove_overlays();
 
-        wuxs::Rectangle pill;
-        pill.IsHitTestVisible(false);
-        pill.HorizontalAlignment(wux::HorizontalAlignment::Left);
-        pill.VerticalAlignment(wux::VerticalAlignment::Top);
-        pill.StrokeThickness(kLiquidGlassPillStrokeThickness);
-
-        // Attach to the same Panel as the capsule, right after the last tracked
-        // background shape so the pill sits above the glass body and its inner
-        // bevel. Explicit insertion index only; never Append into Explorer's
-        // panels, and fail closed when no tracked anchor is found.
         const auto children = panel.Children();
-        uint32_t insertIndex = 0;
-        bool foundAnchor = false;
         const std::uint32_t childCount = children.Size();
+        std::uint32_t insertIndex = 0;
+        bool foundAnchor = false;
         for (std::uint32_t index = 0; index < childCount; ++index) {
             const wux::UIElement child = children.GetAt(index);
             for (const GlassShape& entry : shapes_) {
@@ -644,40 +868,200 @@ bool LiquidGlassRenderer::ensure_pill(wuxs::Shape const& reference) noexcept {
                 if (tracked && child == tracked) {
                     insertIndex = index + 1;
                     foundAnchor = true;
-                    break;
                 }
             }
         }
         if (!foundAnchor || insertIndex > children.Size()) {
             // Fail closed: without a known background shape to anchor the
-            // z-order, do not inject elements into Explorer's panel. The
-            // double-bevel capsule remains intact.
-            remove_pill();
+            // z-order, do not inject elements into Explorer's panel.
             return false;
         }
-        const wux::UIElement pillElement = pill;
-        children.InsertAt(insertIndex, pillElement);
 
-        pill_ = pill;
-        pillParent_ = winrt::make_weak(panel);
-        pillInCanvas_ = panel.try_as<wuxc::Canvas>() != nullptr;
-        update_pill_style();
-        apply_pill_layout(PillLayout{});
+        overlayParent_ = winrt::make_weak(panel);
+        overlaysInCanvas_ = panel.try_as<wuxc::Canvas>() != nullptr;
+
+        lens_ = make_overlay_rectangle();
+        pointer_ = make_overlay_rectangle();
+        pointerBrush_ = make_pointer_brush();
+        pointer_.Fill(pointerBrush_);
+        trayOuter_ = make_overlay_rectangle();
+        trayBevel_ = make_overlay_rectangle();
+        trayLens_ = make_overlay_rectangle();
+        hoverHighlight_ = make_overlay_rectangle();
+        pill_ = make_overlay_rectangle();
+        apply_elevation(trayOuter_);
+
+        auto insert_overlay = [&](wuxs::Rectangle const& rectangle) -> bool {
+            if (!rectangle || insertIndex > children.Size()) {
+                return false;
+            }
+            const wux::UIElement element = rectangle;
+            children.InsertAt(insertIndex, element);
+            ++insertIndex;
+            return true;
+        };
+        if (!insert_overlay(lens_) || !insert_overlay(pointer_) || !insert_overlay(trayOuter_) ||
+            !insert_overlay(trayBevel_) || !insert_overlay(trayLens_) ||
+            !insert_overlay(hoverHighlight_) || !insert_overlay(pill_)) {
+            remove_overlays();
+            return false;
+        }
+
+        overlaysReady_ = true;
+        update_overlay_styles();
+        if (hasLayout_) {
+            apply_main_overlays(currentLayout_);
+            apply_tray_layout(currentTray_);
+            apply_pill_layout(currentPill_);
+        }
+        apply_hover_layout(hoverLayout_);
         return true;
     } catch (...) {
-        remove_pill();
+        remove_overlays();
         return false;
     }
 }
 
-void LiquidGlassRenderer::update_pill_style() noexcept {
+void LiquidGlassRenderer::remove_overlays() noexcept {
     try {
-        if (!pill_) {
+        const wuxc::Panel panel = overlayParent_.get();
+        if (panel) {
+            const auto children = panel.Children();
+            for (const wuxs::Rectangle* rectangle :
+                 {&lens_, &pointer_, &trayOuter_, &trayBevel_, &trayLens_, &hoverHighlight_, &pill_}) {
+                if (*rectangle) {
+                    const wux::UIElement element = *rectangle;
+                    uint32_t index = 0;
+                    if (children.IndexOf(element, index)) {
+                        children.RemoveAt(index);
+                    }
+                }
+            }
+        }
+    } catch (...) {
+    }
+    lens_ = nullptr;
+    pointer_ = nullptr;
+    pill_ = nullptr;
+    hoverHighlight_ = nullptr;
+    trayOuter_ = nullptr;
+    trayBevel_ = nullptr;
+    trayLens_ = nullptr;
+    pointerBrush_ = nullptr;
+    overlayParent_ = {};
+    overlaysInCanvas_ = false;
+    overlaysReady_ = false;
+    hoverOpacity_ = 0.0;
+    hoverTargetOpacity_ = 0.0;
+    hoverVisible_ = false;
+    hoverLayout_ = PillLayout{};
+    pointerOpacity_ = 0.0;
+    pointerTargetOpacity_ = 0.0;
+    pointerActive_ = false;
+}
+
+void LiquidGlassRenderer::update_overlay_styles() noexcept {
+    try {
+        if (!overlaysReady_) {
             return;
         }
-        pill_.Fill(make_solid_brush(LiquidGlassPillFillArgb(mode_)));
-        pill_.Stroke(make_solid_brush(kLiquidGlassPillStrokeArgb));
-        pill_.StrokeThickness(kLiquidGlassPillStrokeThickness);
+        if (lens_) {
+            lens_.Fill(make_convex_lens_brush(specularIntensity_));
+        }
+        if (trayOuter_) {
+            trayOuter_.Fill(MakeMaterialBrush(mode_, sliderOpacity_));
+            trayOuter_.Stroke(make_specular_brush(mode_, specularIntensity_));
+            trayOuter_.StrokeThickness(kLiquidGlassSpecularStrokeThickness);
+        }
+        if (trayBevel_) {
+            trayBevel_.Fill(make_inner_bevel_fill_brush());
+            trayBevel_.Stroke(make_inner_bevel_stroke_brush());
+            trayBevel_.StrokeThickness(kLiquidGlassInnerBevelStrokeThickness);
+        }
+        if (trayLens_) {
+            trayLens_.Fill(make_convex_lens_brush(specularIntensity_));
+        }
+        if (pill_) {
+            pill_.Fill(make_solid_brush(LiquidGlassPillFillArgb(mode_)));
+            pill_.Stroke(make_solid_brush(kLiquidGlassPillStrokeArgb));
+            pill_.StrokeThickness(kLiquidGlassPillStrokeThickness);
+        }
+        if (hoverHighlight_) {
+            hoverHighlight_.Fill(make_solid_brush(LiquidGlassHoverFillArgb(mode_)));
+        }
+        if (pointer_) {
+            pointer_.Fill(pointerBrush_);
+        }
+        update_pointer_brush();
+    } catch (...) {
+    }
+}
+
+void LiquidGlassRenderer::apply_main_overlays(const CapsuleLayout& layout) noexcept {
+    try {
+        if (!overlaysReady_) {
+            return;
+        }
+        const CapsuleLayout inner = ComputeInnerBevelLayout(layout);
+        if (lens_) {
+            if (capsules_usable(inner)) {
+                apply_rounded_geometry(lens_, inner.left, inner.top, inner.width, inner.height, inner.radius, overlaysInCanvas_);
+                lens_.Visibility(wux::Visibility::Visible);
+            } else {
+                lens_.Visibility(wux::Visibility::Collapsed);
+            }
+        }
+        if (pointer_) {
+            if (capsules_usable(inner)) {
+                apply_rounded_geometry(pointer_, inner.left, inner.top, inner.width, inner.height, inner.radius, overlaysInCanvas_);
+                pointer_.Visibility(pointerOpacity_ > 0.004 ? wux::Visibility::Visible : wux::Visibility::Collapsed);
+            } else {
+                pointer_.Visibility(wux::Visibility::Collapsed);
+            }
+        }
+    } catch (...) {
+    }
+}
+
+void LiquidGlassRenderer::apply_tray_layout(const CapsuleLayout& layout) noexcept {
+    try {
+        if (!overlaysReady_) {
+            return;
+        }
+        if (!trayCapsuleEnabled_ || !capsules_usable(layout)) {
+            if (trayOuter_) {
+                trayOuter_.Visibility(wux::Visibility::Collapsed);
+            }
+            if (trayBevel_) {
+                trayBevel_.Visibility(wux::Visibility::Collapsed);
+            }
+            if (trayLens_) {
+                trayLens_.Visibility(wux::Visibility::Collapsed);
+            }
+            return;
+        }
+        if (trayOuter_) {
+            apply_rounded_geometry(trayOuter_, layout.left, layout.top, layout.width, layout.height, layout.radius, overlaysInCanvas_);
+            trayOuter_.Visibility(wux::Visibility::Visible);
+        }
+        const CapsuleLayout inner = ComputeInnerBevelLayout(layout);
+        if (capsules_usable(inner)) {
+            if (trayBevel_) {
+                apply_rounded_geometry(trayBevel_, inner.left, inner.top, inner.width, inner.height, inner.radius, overlaysInCanvas_);
+                trayBevel_.Visibility(wux::Visibility::Visible);
+            }
+            if (trayLens_) {
+                apply_rounded_geometry(trayLens_, inner.left, inner.top, inner.width, inner.height, inner.radius, overlaysInCanvas_);
+                trayLens_.Visibility(wux::Visibility::Visible);
+            }
+        } else {
+            if (trayBevel_) {
+                trayBevel_.Visibility(wux::Visibility::Collapsed);
+            }
+            if (trayLens_) {
+                trayLens_.Visibility(wux::Visibility::Collapsed);
+            }
+        }
     } catch (...) {
     }
 }
@@ -691,44 +1075,500 @@ void LiquidGlassRenderer::apply_pill_layout(const PillLayout& layout) noexcept {
             pill_.Visibility(wux::Visibility::Collapsed);
             return;
         }
+        apply_rounded_geometry(pill_, layout.left, layout.top, layout.width, layout.height, layout.radius, overlaysInCanvas_);
         pill_.Visibility(wux::Visibility::Visible);
-        if (pillInCanvas_) {
-            wuxc::Canvas::SetLeft(pill_, layout.left);
-            wuxc::Canvas::SetTop(pill_, layout.top);
-            pill_.Margin(wux::Thickness{0.0f, 0.0f, 0.0f, 0.0f});
-        } else {
-            pill_.HorizontalAlignment(wux::HorizontalAlignment::Left);
-            pill_.VerticalAlignment(wux::VerticalAlignment::Top);
-            pill_.Margin(wux::Thickness{static_cast<float>(layout.left),
-                                        static_cast<float>(layout.top),
-                                        0.0f,
-                                        static_cast<float>(layout.bottom)});
-        }
-        pill_.Width(layout.width);
-        pill_.Height(layout.height);
-        pill_.RadiusX(layout.radius);
-        pill_.RadiusY(layout.radius);
     } catch (...) {
     }
 }
 
-void LiquidGlassRenderer::remove_pill() noexcept {
+void LiquidGlassRenderer::apply_hover_layout(const PillLayout& layout) noexcept {
     try {
-        if (pill_) {
-            if (const wuxc::Panel parent = pillParent_.get()) {
-                const auto children = parent.Children();
-                const wux::UIElement element = pill_;
-                uint32_t index = 0;
-                if (children.IndexOf(element, index)) {
-                    children.RemoveAt(index);
+        if (!hoverHighlight_) {
+            return;
+        }
+        if (!IsUsablePill(layout)) {
+            hoverHighlight_.Visibility(wux::Visibility::Collapsed);
+            return;
+        }
+        apply_rounded_geometry(hoverHighlight_, layout.left, layout.top, layout.width, layout.height, layout.radius, overlaysInCanvas_);
+        hoverHighlight_.Opacity(hoverOpacity_);
+        hoverHighlight_.Visibility(
+            (hoverOpacity_ > 0.004 || hoverTargetOpacity_ > 0.0) ? wux::Visibility::Visible
+                                                                 : wux::Visibility::Collapsed);
+    } catch (...) {
+    }
+}
+
+void LiquidGlassRenderer::update_pointer_brush() noexcept {
+    try {
+        if (!pointer_ || !pointerBrush_) {
+            return;
+        }
+        const double focus = std::clamp(std::isfinite(pointerFocus_) ? pointerFocus_ : 0.5, 0.0, 1.0);
+        pointerBrush_.StartPoint(wf::Point{static_cast<float>(focus - kPointerHalfWidth), 0.5f});
+        pointerBrush_.EndPoint(wf::Point{static_cast<float>(focus + kPointerHalfWidth), 0.5f});
+        const double peak =
+            static_cast<double>(kLiquidGlassPointerHighlightPeakAlpha) / 255.0;
+        const double alpha = peak * ClampUnit(specularIntensity_) * ClampUnit(pointerOpacity_);
+        const auto alphaByte = static_cast<std::uint8_t>((alpha * 255.0) + 0.5);
+        const std::uint32_t peakArgb = (static_cast<std::uint32_t>(alphaByte) << 24) | 0x00FFFFFFu;
+        const auto stops = pointerBrush_.GradientStops();
+        if (stops.Size() >= 3) {
+            stops.GetAt(0).Color(color_from_argb(0x00FFFFFFu));
+            stops.GetAt(1).Color(color_from_argb(peakArgb));
+            stops.GetAt(2).Color(color_from_argb(0x00FFFFFFu));
+        }
+        pointer_.Visibility(pointerOpacity_ > 0.004 && specularIntensity_ > 0.0
+                                ? wux::Visibility::Visible
+                                : wux::Visibility::Collapsed);
+    } catch (...) {
+    }
+}
+
+bool LiquidGlassRenderer::ensure_composition_shadow(wuxs::Shape const& shape) noexcept {
+    try {
+        if (!shape) {
+            return false;
+        }
+        if (compositionShadowActive_) {
+            const wuxs::Shape existing = shadowAnchor_.get();
+            if (existing && existing == shape) {
+                return true;
+            }
+        }
+        remove_composition_shadow();
+        const wuc::Visual visual = wuxh::ElementCompositionPreview::GetElementVisual(shape);
+        if (!visual) {
+            return false;
+        }
+        const wuc::Compositor compositor = visual.Compositor();
+        if (!compositor) {
+            return false;
+        }
+        const wuc::DropShadow drop = compositor.CreateDropShadow();
+        if (!drop) {
+            return false;
+        }
+        drop.BlurRadius(kLiquidGlassShadowBlurRadius);
+        drop.Offset(wfn::float3{0.0f, kLiquidGlassShadowOffsetY, 0.0f});
+        drop.Opacity(kLiquidGlassShadowOpacity);
+        drop.Color(winrt::Windows::UI::Color{255, 0, 0, 0});
+
+        const wuc::SpriteVisual sprite = compositor.CreateSpriteVisual();
+        if (!sprite) {
+            return false;
+        }
+        sprite.Shadow(drop);
+        const wuc::ContainerVisual parent = visual.Parent();
+        if (!parent) {
+            return false;
+        }
+        parent.Children().InsertBelow(sprite, visual);
+
+        // The composition shadow replaces any guarded ThemeShadow fallback
+        // applied earlier; restore_shape() still restores the saved local values.
+        try {
+            shape.Shadow(nullptr);
+            shape.Translation(wfn::float3{0.0f, 0.0f, 0.0f});
+        } catch (...) {
+        }
+        shadowVisual_ = sprite;
+        dropShadow_ = drop;
+        shadowParent_ = parent;
+        shadowAnchor_ = winrt::make_weak(shape);
+        compositionShadowActive_ = true;
+        if (hasLayout_) {
+            update_composition_shadow(currentLayout_);
+        }
+        return true;
+    } catch (...) {
+        remove_composition_shadow();
+        return false;
+    }
+}
+
+void LiquidGlassRenderer::update_composition_shadow(const CapsuleLayout& layout) noexcept {
+    try {
+        if (!compositionShadowActive_ || !shadowVisual_) {
+            return;
+        }
+        if (!capsules_usable(layout)) {
+            shadowVisual_.Size(wfn::float2{0.0f, 0.0f});
+            return;
+        }
+        shadowVisual_.Offset(wfn::float3{static_cast<float>(layout.left),
+                                         static_cast<float>(layout.top),
+                                         0.0f});
+        shadowVisual_.Size(wfn::float2{static_cast<float>(layout.width),
+                                       static_cast<float>(layout.height)});
+    } catch (...) {
+    }
+}
+
+void LiquidGlassRenderer::remove_composition_shadow() noexcept {
+    try {
+        if (shadowParent_ && shadowVisual_) {
+            shadowParent_.Children().Remove(shadowVisual_);
+        }
+    } catch (...) {
+    }
+    shadowVisual_ = nullptr;
+    dropShadow_ = nullptr;
+    shadowParent_ = nullptr;
+    shadowAnchor_ = {};
+    compositionShadowActive_ = false;
+}
+
+bool LiquidGlassRenderer::ensure_pointer_hooks(wux::FrameworkElement const& taskbarFrame) noexcept {
+    try {
+        if (!taskbarFrame) {
+            return false;
+        }
+        if (frameHooksAttached_) {
+            const wux::FrameworkElement existing = taskbarFrame_.get();
+            if (existing && existing == taskbarFrame) {
+                return true;
+            }
+        }
+        release_pointer_hooks();
+        const winrt::weak_ref<wux::FrameworkElement> weakFrame = winrt::make_weak(taskbarFrame);
+        framePointerMoved_ = taskbarFrame.PointerMoved(
+            winrt::auto_revoke,
+            [this, weakFrame](wf::IInspectable const&, wuxi::PointerRoutedEventArgs const& args) noexcept {
+                try {
+                    const wux::FrameworkElement frame = weakFrame.get();
+                    if (frame) {
+                        on_frame_pointer_moved(frame, args);
+                    }
+                } catch (...) {
                 }
+            });
+        framePointerExited_ = taskbarFrame.PointerExited(
+            winrt::auto_revoke,
+            [this](wf::IInspectable const&, wuxi::PointerRoutedEventArgs const&) noexcept {
+                try {
+                    on_frame_pointer_exited();
+                } catch (...) {
+                }
+            });
+        taskbarFrame_ = weakFrame;
+        frameHooksAttached_ = true;
+        return true;
+    } catch (...) {
+        release_pointer_hooks();
+        return false;
+    }
+}
+
+void LiquidGlassRenderer::release_pointer_hooks() noexcept {
+    try {
+        framePointerMoved_.revoke();
+        framePointerExited_.revoke();
+    } catch (...) {
+    }
+    framePointerMoved_ = wux::UIElement::PointerMoved_revoker{};
+    framePointerExited_ = wux::UIElement::PointerExited_revoker{};
+    taskbarFrame_ = {};
+    frameHooksAttached_ = false;
+}
+
+void LiquidGlassRenderer::on_frame_pointer_moved(wux::UIElement const& frame,
+                                                 wuxi::PointerRoutedEventArgs const& args) noexcept {
+    try {
+        if (!IsLiquidGlassMode(mode_) || !hasLayout_ || !pointer_ || !frame) {
+            return;
+        }
+        if (!capsules_usable(currentLayout_)) {
+            return;
+        }
+        const auto point = args.GetCurrentPoint(frame);
+        const wf::Point position = point.Position();
+        if (!std::isfinite(position.X) || !std::isfinite(position.Y)) {
+            return;
+        }
+        const double x = static_cast<double>(position.X);
+        const double y = static_cast<double>(position.Y);
+        const bool inside = x >= currentLayout_.left && x <= (currentLayout_.left + currentLayout_.width) &&
+                            y >= currentLayout_.top && y <= currentLayout_.bottom;
+        if (inside) {
+            pointerTargetFocus_ =
+                std::clamp((x - currentLayout_.left) / currentLayout_.width, 0.0, 1.0);
+            pointerTargetOpacity_ = specularIntensity_ > 0.0 ? 1.0 : 0.0;
+            if (pointerOpacity_ < 0.01) {
+                pointerFocus_ = pointerTargetFocus_;
+            }
+        } else {
+            pointerTargetOpacity_ = 0.0;
+        }
+        pointerActive_ = pointerTargetOpacity_ > 0.0 || pointerOpacity_ > 0.0;
+        update_pointer_brush();
+        if (pointerActive_) {
+            ensure_tick_timer();
+        }
+    } catch (...) {
+    }
+}
+
+void LiquidGlassRenderer::on_frame_pointer_exited() noexcept {
+    try {
+        pointerTargetOpacity_ = 0.0;
+        if (pointerOpacity_ > 0.0) {
+            pointerActive_ = true;
+            ensure_tick_timer();
+        }
+    } catch (...) {
+    }
+}
+
+bool LiquidGlassRenderer::update_pointer_smoothing(double deltaMs) noexcept {
+    try {
+        if (specularIntensity_ <= 0.0) {
+            pointerTargetOpacity_ = 0.0;
+        }
+        const bool running = pointerActive_ || pointerOpacity_ > 0.0 || pointerTargetOpacity_ > 0.0;
+        if (!running) {
+            pointerActive_ = false;
+            if (pointerOpacity_ != 0.0) {
+                pointerOpacity_ = 0.0;
+                update_pointer_brush();
+            }
+            return false;
+        }
+        pointerFocus_ = smooth_toward(pointerFocus_, pointerTargetFocus_, deltaMs, kLiquidGlassPointerSmoothingMs);
+        pointerOpacity_ = smooth_toward(pointerOpacity_, pointerTargetOpacity_, deltaMs, kLiquidGlassPointerSmoothingMs);
+        if (std::abs(pointerFocus_ - pointerTargetFocus_) < 0.001) {
+            pointerFocus_ = pointerTargetFocus_;
+        }
+        if (std::abs(pointerOpacity_ - pointerTargetOpacity_) < 0.004) {
+            pointerOpacity_ = pointerTargetOpacity_;
+        }
+        pointerActive_ = pointerOpacity_ > 0.004 || pointerTargetOpacity_ > 0.004;
+        update_pointer_brush();
+        return pointerActive_;
+    } catch (...) {
+        pointerActive_ = false;
+        return false;
+    }
+}
+
+void LiquidGlassRenderer::attach_button_hover(wux::UIElement const& button) noexcept {
+    try {
+        if (!button) {
+            return;
+        }
+        for (const HoverAttachment& existing : hoverAttachments_) {
+            const wux::UIElement existingButton = existing.button.get();
+            if (existingButton && existingButton == button) {
+                return;
+            }
+        }
+        HoverAttachment attachment{};
+        attachment.button = winrt::make_weak(button);
+        attachment.enteredToken = button.PointerEntered(
+            [this](wf::IInspectable const& sender, wuxi::PointerRoutedEventArgs const&) noexcept {
+                try {
+                    if (const auto element = sender.try_as<wux::UIElement>()) {
+                        on_button_pointer_entered(element);
+                    }
+                } catch (...) {
+                }
+            });
+        try {
+            attachment.exitedToken = button.PointerExited(
+                [this](wf::IInspectable const& sender, wuxi::PointerRoutedEventArgs const&) noexcept {
+                    try {
+                        if (const auto element = sender.try_as<wux::UIElement>()) {
+                            on_button_pointer_exited(element);
+                        }
+                    } catch (...) {
+                    }
+                });
+            hoverAttachments_.push_back(attachment);
+        } catch (...) {
+            try {
+                button.PointerEntered(attachment.enteredToken);
+            } catch (...) {
             }
         }
     } catch (...) {
     }
-    pill_ = nullptr;
-    pillParent_ = {};
-    pillInCanvas_ = false;
+}
+
+void LiquidGlassRenderer::release_button_hover() noexcept {
+    for (const HoverAttachment& attachment : hoverAttachments_) {
+        try {
+            const wux::UIElement button = attachment.button.get();
+            if (button) {
+                button.PointerEntered(attachment.enteredToken);
+                button.PointerExited(attachment.exitedToken);
+            }
+        } catch (...) {
+        }
+    }
+    hoverAttachments_.clear();
+    hoveredButton_ = {};
+    hoverTargetOpacity_ = 0.0;
+    hoverOpacity_ = 0.0;
+    hoverVisible_ = false;
+    hoverLayout_ = PillLayout{};
+    if (hoverHighlight_) {
+        try {
+            hoverHighlight_.Visibility(wux::Visibility::Collapsed);
+        } catch (...) {
+        }
+    }
+}
+
+void LiquidGlassRenderer::on_button_pointer_entered(wux::UIElement const& button) noexcept {
+    try {
+        if (!IsLiquidGlassMode(mode_) || !hasLayout_ || !button) {
+            return;
+        }
+        const wux::FrameworkElement taskbarFrame = taskbarFrame_.get();
+        const auto element = button.try_as<wux::FrameworkElement>();
+        if (!taskbarFrame || !element) {
+            return;
+        }
+        const double width = element.ActualWidth();
+        const double height = element.ActualHeight();
+        if (!(width > 0.0) || !(height > 0.0)) {
+            return;
+        }
+        const wuxm::GeneralTransform transform = element.TransformToVisual(taskbarFrame);
+        const wf::Rect bounds = transform.TransformBounds(
+            wf::Rect{0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height)});
+        if (!std::isfinite(bounds.X) || !std::isfinite(bounds.Width) || !(bounds.Width > 0.0f)) {
+            return;
+        }
+        const double left = static_cast<double>(bounds.X);
+        const double right = left + static_cast<double>(bounds.Width);
+        const PillLayout hover = ComputePillLayout(currentLayout_, left, right, kLiquidGlassPillInset);
+        if (!IsUsablePill(hover)) {
+            return;
+        }
+        hoverLayout_ = hover;
+        hoveredButton_ = winrt::make_weak(button);
+        hoverTargetOpacity_ = 1.0;
+        hoverVisible_ = true;
+        apply_hover_layout(hoverLayout_);
+        ensure_tick_timer();
+    } catch (...) {
+    }
+}
+
+void LiquidGlassRenderer::on_button_pointer_exited(wux::UIElement const& button) noexcept {
+    try {
+        const wux::UIElement current = hoveredButton_.get();
+        if (current && button && current != button) {
+            return;
+        }
+        hoveredButton_ = {};
+        hoverTargetOpacity_ = 0.0;
+        if (hoverOpacity_ > 0.0) {
+            ensure_tick_timer();
+        }
+    } catch (...) {
+    }
+}
+
+bool LiquidGlassRenderer::update_hover_smoothing(double deltaMs) noexcept {
+    try {
+        const bool running = hoverTargetOpacity_ > 0.0 || hoverOpacity_ > 0.0;
+        if (!running) {
+            if (hoverHighlight_ && hoverHighlight_.Visibility() != wux::Visibility::Collapsed) {
+                hoverHighlight_.Visibility(wux::Visibility::Collapsed);
+            }
+            return false;
+        }
+        hoverOpacity_ = smooth_toward(hoverOpacity_, hoverTargetOpacity_, deltaMs, kHoverFadeTauMs);
+        if (std::abs(hoverOpacity_ - hoverTargetOpacity_) < 0.004) {
+            hoverOpacity_ = hoverTargetOpacity_;
+        }
+        if (hoverHighlight_ && IsUsablePill(hoverLayout_)) {
+            if (hoverOpacity_ > 0.004) {
+                hoverHighlight_.Opacity(hoverOpacity_);
+                hoverHighlight_.Visibility(wux::Visibility::Visible);
+            } else {
+                hoverHighlight_.Visibility(wux::Visibility::Collapsed);
+            }
+        }
+        return hoverTargetOpacity_ > 0.0 || hoverOpacity_ > 0.0;
+    } catch (...) {
+        return false;
+    }
+}
+
+void LiquidGlassRenderer::neutralize_running_indicator(wux::UIElement const& element) noexcept {
+    try {
+        if (!element) {
+            return;
+        }
+        override_property(element, wux::UIElement::OpacityProperty(), winrt::box_value(0.0));
+    } catch (...) {
+    }
+}
+
+void LiquidGlassRenderer::neutralize_hover_background(wux::UIElement const& element) noexcept {
+    try {
+        if (!element) {
+            return;
+        }
+        const wf::IInspectable transparent = make_solid_brush(0x00000000);
+        if (const auto shape = element.try_as<wuxs::Shape>()) {
+            override_property(shape, wuxs::Shape::FillProperty(), transparent);
+            override_property(shape, wuxs::Shape::StrokeProperty(), transparent);
+        } else if (const auto border = element.try_as<wuxc::Border>()) {
+            override_property(border, wuxc::Border::BackgroundProperty(), transparent);
+            override_property(border, wuxc::Border::BorderBrushProperty(), transparent);
+        } else if (const auto panel = element.try_as<wuxc::Panel>()) {
+            override_property(panel, wuxc::Panel::BackgroundProperty(), transparent);
+        } else if (const auto control = element.try_as<wuxc::Control>()) {
+            override_property(control, wuxc::Control::BackgroundProperty(), transparent);
+            override_property(control, wuxc::Control::BorderBrushProperty(), transparent);
+        }
+    } catch (...) {
+    }
+}
+
+bool LiquidGlassRenderer::has_property_override(wux::UIElement const& element,
+                                                wux::DependencyProperty const& property) const noexcept {
+    for (const PropertyOverride& entry : propertyOverrides_) {
+        const wux::UIElement existing = entry.element.get();
+        if (existing && existing == element && entry.property == property) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void LiquidGlassRenderer::override_property(wux::UIElement const& element,
+                                            wux::DependencyProperty const& property,
+                                            wf::IInspectable const& value) noexcept {
+    try {
+        if (!element || !property || has_property_override(element, property)) {
+            return;
+        }
+        PropertyOverride entry{};
+        entry.element = winrt::make_weak(element);
+        entry.property = property;
+        entry.saved = element.ReadLocalValue(property);
+        propertyOverrides_.push_back(std::move(entry));
+        element.SetValue(property, value);
+    } catch (...) {
+    }
+}
+
+void LiquidGlassRenderer::restore_artifacts() noexcept {
+    for (PropertyOverride& entry : propertyOverrides_) {
+        try {
+            const wux::UIElement element = entry.element.get();
+            if (element) {
+                restore_local(element, entry.property, entry.saved);
+            }
+        } catch (...) {
+        }
+    }
+    propertyOverrides_.clear();
 }
 
 bool LiquidGlassRenderer::measure_buttons(wux::FrameworkElement const& taskbarFrame,
@@ -737,8 +1577,14 @@ bool LiquidGlassRenderer::measure_buttons(wux::FrameworkElement const& taskbarFr
                                           std::size_t& count,
                                           bool& activeFound,
                                           double& activeLeft,
-                                          double& activeRight) const noexcept {
+                                          double& activeRight,
+                                          bool& trayFound,
+                                          double& trayLeft,
+                                          double& trayRight) noexcept {
     try {
+        trayFound = false;
+        trayLeft = 0.0;
+        trayRight = 0.0;
         if (!taskbarFrame) {
             return false;
         }
@@ -765,11 +1611,10 @@ bool LiquidGlassRenderer::measure_buttons(wux::FrameworkElement const& taskbarFr
         stack.push_back(PendingNode{taskbarFrame, 0, -1});
 
         std::vector<ButtonCandidate> candidates;
-        double trayLeft = 0.0;
-        bool trayFound = false;
         std::size_t visited = 0;
         constexpr std::size_t kMaxVisitedNodes = 4096;
         constexpr int kMaxDepth = 64;
+        constexpr double kTrayBoundaryTolerance = 0.5;
 
         auto measure_bounds = [&](wux::FrameworkElement const& element, wf::Rect& bounds) noexcept -> bool {
             try {
@@ -811,9 +1656,16 @@ bool LiquidGlassRenderer::measure_buttons(wux::FrameworkElement const& taskbarFr
                         wf::Rect trayBounds{};
                         if (measure_bounds(element, trayBounds)) {
                             const double left = static_cast<double>(trayBounds.X);
-                            if (!trayFound || left < trayLeft) {
-                                trayLeft = left;
-                                trayFound = true;
+                            const double right = left + static_cast<double>(trayBounds.Width);
+                            if (IsWithinTaskbarFrame(left, right, frameWidth)) {
+                                if (!trayFound) {
+                                    trayLeft = left;
+                                    trayRight = right;
+                                    trayFound = true;
+                                } else {
+                                    trayLeft = std::min(trayLeft, left);
+                                    trayRight = std::max(trayRight, right);
+                                }
                             }
                         }
                     }
@@ -824,6 +1676,12 @@ bool LiquidGlassRenderer::measure_buttons(wux::FrameworkElement const& taskbarFr
                             inspect_button_activity(element,
                                                     candidate.activeRunningIndicator,
                                                     candidate.activeCommonState);
+                            if (IsRunningIndicatorElementName(nameValue)) {
+                                neutralize_running_indicator(element);
+                            }
+                            if (IsTaskListHoverBackgroundName(nameValue)) {
+                                neutralize_hover_background(element);
+                            }
                         }
                     } else if (!trayMarker && IsTaskbarButtonClass(name)) {
                         wf::Rect bounds{};
@@ -837,6 +1695,8 @@ bool LiquidGlassRenderer::measure_buttons(wux::FrameworkElement const& taskbarFr
                                 ButtonCandidate& candidate =
                                     candidates[static_cast<std::size_t>(buttonIndex)];
                                 if (candidate.taskList) {
+                                    attach_button_hover(element);
+                                    neutralize_hover_background(element);
                                     inspect_button_activity(element,
                                                             candidate.activeRunningIndicator,
                                                             candidate.activeCommonState);
@@ -871,7 +1731,6 @@ bool LiquidGlassRenderer::measure_buttons(wux::FrameworkElement const& taskbarFr
         bool foundCommonActive = false;
         double commonActiveMinimum = 0.0;
         double commonActiveMaximum = 0.0;
-        constexpr double kTrayBoundaryTolerance = 0.5;
         for (const ButtonCandidate& candidate : candidates) {
             if (trayFound && candidate.right > (trayLeft + kTrayBoundaryTolerance)) {
                 continue;
@@ -926,7 +1785,10 @@ bool LiquidGlassRenderer::start_timer(HWND window) noexcept {
     if (window == nullptr) {
         return false;
     }
-    if (timerWindow_ != nullptr && timerWindow_ != window) {
+    if (timerWindow_ == window) {
+        return true;
+    }
+    if (timerWindow_ != nullptr) {
         stop_timer();
     }
     const UINT_PTR result = SetTimer(window, kLiquidGlassAnimationTimerId, kLiquidGlassAnimationTimerMs, nullptr);
@@ -934,6 +1796,7 @@ bool LiquidGlassRenderer::start_timer(HWND window) noexcept {
         return false;
     }
     timerWindow_ = window;
+    lastTick_ = 0;
     return true;
 }
 
@@ -941,6 +1804,16 @@ void LiquidGlassRenderer::stop_timer() noexcept {
     if (timerWindow_ != nullptr) {
         KillTimer(timerWindow_, kLiquidGlassAnimationTimerId);
         timerWindow_ = nullptr;
+        lastTick_ = 0;
+    }
+}
+
+void LiquidGlassRenderer::ensure_tick_timer() noexcept {
+    try {
+        if (timerWindow_ == nullptr && controlWindow_ != nullptr) {
+            (void)start_timer(controlWindow_);
+        }
+    } catch (...) {
     }
 }
 

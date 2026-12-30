@@ -122,6 +122,25 @@ inline bool IsActiveTaskbarVisualState(std::wstring_view groupName,
     return false;
 }
 
+/// Native running-indicator ticks inside a TaskListButton (for example
+/// "RunningIndicator" / "RunningIndicatorElement") are hidden while Liquid
+/// Glass is active so only the injected glass pill and hover highlight remain.
+inline bool IsRunningIndicatorElementName(std::wstring_view name) noexcept {
+    return !name.empty() && ContainsIgnoreCase(name, L"RunningIndicator");
+}
+
+/// Native square hover/selection background elements inside a TaskListButton
+/// (for example "BackgroundElement", "HoverBackground", "SelectionBackground")
+/// are neutralized and replaced by the injected soft translucent highlight.
+inline bool IsTaskListHoverBackgroundName(std::wstring_view name) noexcept {
+    if (name.empty()) {
+        return false;
+    }
+    return ContainsIgnoreCase(name, L"Background") ||
+           ContainsIgnoreCase(name, L"Hover") ||
+           ContainsIgnoreCase(name, L"Selection");
+}
+
 /// A closing/recycled button can remain briefly in the tree with an off-screen
 /// transform (for example x = -10044 on Windows 11 24H2). Only buttons inside
 /// the TaskbarFrame horizontal bounds belong to the visible icon row.

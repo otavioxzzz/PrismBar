@@ -35,6 +35,10 @@ Campos não aplicáveis são omitidos (o `PrismJson` usa `JsonIgnoreCondition.Wh
       "tintOpacity": 0.65,
       "blurRadius": 24
     },
+    "liquidGlass": {
+      "specularIntensity": 1.0,
+      "trayCapsule": true
+    },
     "behavior": {
       "applyOnStartup": true,
       "restoreOnExit": true,
@@ -136,7 +140,7 @@ Eventos não têm `requestId`, `ok` ou `error`; o payload varia conforme o nome.
 4. Em sucesso, grava `settings.json` atomicamente. Se a gravação falhar (`IoError`), reaplica as configurações persistidas anteriormente (ou restaura o padrão) e retorna erro.
 5. Atualiza `persistedSettings` e responde com o estado atual.
 
-Payloads com `schemaVersion: 1` são aceitos e migrados explicitamente para a versão 2 no parser C# e no parser C++ (`transparent` → `clear`, `mica` → `blur`); a resposta e o arquivo persistido passam a usar `schemaVersion: 2`.
+Payloads com `schemaVersion: 1` são aceitos e migrados explicitamente para a versão 2 no parser C# e no parser C++ (`transparent` → `clear`, `mica` → `blur`); a resposta e o arquivo persistido passam a usar `schemaVersion: 2`. O bloco `liquidGlass` é opcional em documentos `schemaVersion: 2` (ausente equivale a `specularIntensity = 1.0` e `trayCapsule = true`); `specularIntensity` deve estar entre `0.0` e `1.0` e `trayCapsule` deve ser booleano, sendo sempre serializado pelo Core ao persistir.
 
 ## 3. Eventos
 

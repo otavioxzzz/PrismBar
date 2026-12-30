@@ -5,11 +5,17 @@
 
 namespace prism::core::xaml_tap {
 
-inline constexpr double kLiquidGlassAnimationDurationMs = 150.0;
+inline constexpr double kLiquidGlassAnimationDurationMs = 220.0;
 inline constexpr double kLiquidGlassCapsuleVerticalMargin = 4.0;
 inline constexpr double kLiquidGlassCapsuleHorizontalPadding = 12.0;
+inline constexpr double kLiquidGlassTrayHorizontalPadding = 8.0;
 inline constexpr double kLiquidGlassInnerBevelInset = 1.8;
 inline constexpr double kLiquidGlassPillInset = 3.0;
+inline constexpr double kLiquidGlassPillMotionExpansion = 2.0;
+inline constexpr double kLiquidGlassSpringDampingRatio = 0.72;
+inline constexpr double kLiquidGlassSpringNaturalFrequency = 36.0;
+inline constexpr double kLiquidGlassPointerSmoothingMs = 55.0;
+inline constexpr double kLiquidGlassPi = 3.14159265358979323846;
 
 /// Geometry of the floating Liquid Glass capsule applied to the taskbar
 /// BackgroundFill/BackgroundStroke shapes (all values in XAML device-independent
@@ -164,24 +170,82 @@ inline bool IsUsablePill(const PillLayout& pill) noexcept {
            std::isfinite(pill.left) && std::isfinite(pill.top);
 }
 
-/// 150 ms ease-out curve used when the capsule expands or contracts as apps
-/// open and close.
-inline constexpr double EaseOutCubic(double progress) noexcept {
+/// Secondary floating capsule wrapping the system tray / clock. It shares the
+/// outer capsule's 4 px vertical margin, so Height = ParentHeight - 8 and
+/// Radius = Height / 2, with a slightly tighter 8 px horizontal padding.
+inline CapsuleLayout ComputeTrayCapsuleLayout(double parentWidth,
+                                              double parentHeight,
+                                              double trayLeft,
+                                              double trayRight) noexcept {
+    return ComputeCapsuleLayout(parentWidth,
+                                parentHeight,
+                                trayLeft,
+                                trayRight,
+                                kLiquidGlassTrayHorizontalPadding,
+                                kLiquidGlassCapsuleVerticalMargin);
+}
+
+/// Enlarges a pill by `totalExpansion` (split evenly on both axes), preserving
+/// the fully rounded radius. A total of 2 adds 1 px on each side horizontally
+/// and vertically.
+inline PillLayout ExpandPillLayout(const PillLayout& pill, double totalExpansion) noexcept {
+    PillLayout result = pill;
+    if (!IsUsablePill(pill) || !std::isfinite(pill.bottom) ||
+        !std::isfinite(totalExpansion) || totalExpansion <= 0.0) {
+        return result;
+    }
+    const double extra = totalExpansion * 0.5;
+    result.left = pill.left - extra;
+    result.top = pill.top - extra;
+    result.bottom = pill.bottom + extra;
+    result.width = pill.width + totalExpansion;
+    result.height = pill.height + totalExpansion;
+    result.radius = result.height / 2.0;
+    return result;
+}
+
+/// Underdamped spring with slight overshoot (~220 ms to settle, ~4% peak
+/// overshoot) used for capsule geometry, tray capsule and active pill sliding.
+/// The raw step response is returned for 0 < p < 1 and exact endpoints
+/// guarantee deterministic 0/1 boundaries.
+inline double SpringCurve(double progress) noexcept {
     double t = progress;
-    if (!(t > 0.0)) {
+    if (!(t > 0.0) || !std::isfinite(t)) {
         return 0.0;
     }
     if (t >= 1.0) {
         return 1.0;
     }
-    const double inverse = 1.0 - t;
-    return 1.0 - (inverse * inverse * inverse);
+    const double zeta = kLiquidGlassSpringDampingRatio;
+    const double omega = kLiquidGlassSpringNaturalFrequency;
+    const double seconds = t * (kLiquidGlassAnimationDurationMs / 1000.0);
+    const double root = std::sqrt(1.0 - (zeta * zeta));
+    const double dampedOmega = omega * root;
+    const double decay = std::exp(-(zeta * omega * seconds));
+    const double oscillation = std::cos(dampedOmega * seconds) +
+                               ((zeta / root) * std::sin(dampedOmega * seconds));
+    const double value = 1.0 - (decay * oscillation);
+    return value > 0.0 ? value : 0.0;
+}
+
+/// Envelope (total width/height expansion) for the +2 px active-pill
+/// enlargement while it slides between two apps. Zero at both ends, peaking
+/// at 2 px mid-transition.
+inline double PillMotionExpansionEnvelope(double progress) noexcept {
+    double t = progress;
+    if (!(t > 0.0) || !std::isfinite(t)) {
+        return 0.0;
+    }
+    if (t >= 1.0) {
+        return 0.0;
+    }
+    return kLiquidGlassPillMotionExpansion * std::sin(kLiquidGlassPi * t);
 }
 
 inline CapsuleLayout InterpolateCapsuleLayout(const CapsuleLayout& from,
                                               const CapsuleLayout& to,
                                               double progress) noexcept {
-    const double t = EaseOutCubic(progress);
+    const double t = SpringCurve(progress);
     CapsuleLayout result{};
     result.left = from.left + ((to.left - from.left) * t);
     result.top = from.top + ((to.top - from.top) * t);
@@ -194,8 +258,9 @@ inline CapsuleLayout InterpolateCapsuleLayout(const CapsuleLayout& from,
 
 inline PillLayout InterpolatePillLayout(const PillLayout& from,
                                         const PillLayout& to,
-                                        double progress) noexcept {
-    const double t = EaseOutCubic(progress);
+                                        double progress,
+                                        bool expandDuringMotion = false) noexcept {
+    const double t = SpringCurve(progress);
     PillLayout result{};
     result.left = from.left + ((to.left - from.left) * t);
     result.top = from.top + ((to.top - from.top) * t);
@@ -203,6 +268,9 @@ inline PillLayout InterpolatePillLayout(const PillLayout& from,
     result.height = from.height + ((to.height - from.height) * t);
     result.radius = result.height / 2.0;
     result.bottom = from.bottom + ((to.bottom - from.bottom) * t);
+    if (expandDuringMotion) {
+        result = ExpandPillLayout(result, PillMotionExpansionEnvelope(progress));
+    }
     return result;
 }
 

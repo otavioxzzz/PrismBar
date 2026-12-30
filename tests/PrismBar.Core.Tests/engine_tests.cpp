@@ -292,7 +292,10 @@ TEST_CASE("Liquid Glass Light applies the floating DWM base and forwards the lig
     tests::EngineFixture fixture;
     fixture.xaml.available = true;
 
-    const Status status = fixture.engine.Apply(tests::make_settings(L"liquid-glass-light", L"#112233", 0.5, 12.0));
+    PrismSettings settings = tests::make_settings(L"liquid-glass-light", L"#112233", 0.5, 12.0);
+    settings.liquidGlass.specularIntensity = 0.4;
+    settings.liquidGlass.trayCapsule = false;
+    const Status status = fixture.engine.Apply(settings);
     REQUIRE(status.ok());
 
     REQUIRE(fixture.surface.events == std::vector<std::string>{"surface.restore", "surface.floatingBase"});
@@ -305,6 +308,8 @@ TEST_CASE("Liquid Glass Light applies the floating DWM base and forwards the lig
     REQUIRE(style.tintRgb == xaml_tap::kLiquidGlassLightTintRgb);
     REQUIRE(style.tintOpacity == 0.5);
     REQUIRE(style.blurRadius == 12.0);
+    REQUIRE(style.specularIntensity == 0.4);
+    REQUIRE_FALSE(style.trayCapsule);
 
     const EngineState state = fixture.engine.State();
     REQUIRE(state.activeMode == L"liquid-glass-light");
@@ -327,6 +332,8 @@ TEST_CASE("Liquid Glass Dark applies the floating DWM base and forwards the dark
     REQUIRE(style.tintRgb == xaml_tap::kLiquidGlassDarkTintRgb);
     REQUIRE(style.tintOpacity == 0.25);
     REQUIRE(style.blurRadius == 8.0);
+    REQUIRE(style.specularIntensity == 1.0);
+    REQUIRE(style.trayCapsule);
     REQUIRE(fixture.engine.State().activeMode == L"liquid-glass-dark");
 }
 

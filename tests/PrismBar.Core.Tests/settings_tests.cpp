@@ -3,6 +3,7 @@
 #include <Windows.h>
 
 #include <filesystem>
+#include <limits>
 #include <string>
 
 #include "prism/core/settings.h"
@@ -78,6 +79,72 @@ TEST_CASE("default contract JSON parses into typed settings", "[settings]") {
     REQUIRE(settings.behavior.applyOnStartup);
     REQUIRE(settings.behavior.restoreOnExit);
     REQUIRE(settings.behavior.followExplorerRestarts);
+    REQUIRE(settings.liquidGlass.specularIntensity == 1.0);
+    REQUIRE(settings.liquidGlass.trayCapsule);
+}
+
+TEST_CASE("liquidGlass is optional in v2 documents and defaults safely", "[settings]") {
+    SECTION("omitted object uses defaults") {
+        auto parsed = parse_settings_json(kDefaultSettingsJson);
+        REQUIRE(parsed.ok());
+        REQUIRE(parsed.value().liquidGlass.specularIntensity == 1.0);
+        REQUIRE(parsed.value().liquidGlass.trayCapsule);
+    }
+
+    SECTION("omitted subfields use defaults") {
+        std::string json = kDefaultSettingsJson;
+        json.insert(json.find("\"behavior\""), "\"liquidGlass\": {},");
+        auto parsed = parse_settings_json(json);
+        REQUIRE(parsed.ok());
+        REQUIRE(parsed.value().liquidGlass.specularIntensity == 1.0);
+        REQUIRE(parsed.value().liquidGlass.trayCapsule);
+    }
+
+    SECTION("partial object overrides only present fields") {
+        std::string json = kDefaultSettingsJson;
+        json.insert(json.find("\"behavior\""), "\"liquidGlass\": {\"specularIntensity\": 0.4},");
+        auto parsed = parse_settings_json(json);
+        REQUIRE(parsed.ok());
+        REQUIRE(parsed.value().liquidGlass.specularIntensity == 0.4);
+        REQUIRE(parsed.value().liquidGlass.trayCapsule);
+    }
+
+    SECTION("explicit values are parsed") {
+        std::string json = kDefaultSettingsJson;
+        json.insert(json.find("\"behavior\""),
+                    "\"liquidGlass\": {\"specularIntensity\": 0.35, \"trayCapsule\": false},");
+        auto parsed = parse_settings_json(json);
+        REQUIRE(parsed.ok());
+        REQUIRE(parsed.value().liquidGlass.specularIntensity == 0.35);
+        REQUIRE_FALSE(parsed.value().liquidGlass.trayCapsule);
+    }
+
+    SECTION("out-of-range intensity is rejected") {
+        for (const char* value : {"-0.1", "1.01"}) {
+            std::string json = kDefaultSettingsJson;
+            json.insert(json.find("\"behavior\""),
+                        std::string("\"liquidGlass\": {\"specularIntensity\": ") + value + "},");
+            auto parsed = parse_settings_json(json);
+            REQUIRE_FALSE(parsed.ok());
+            REQUIRE(parsed.status().code == ErrorCode::InvalidSettings);
+        }
+    }
+
+    SECTION("wrong types and unknown keys are rejected") {
+        std::string wrongType = kDefaultSettingsJson;
+        wrongType.insert(wrongType.find("\"behavior\""),
+                         "\"liquidGlass\": {\"specularIntensity\": true},");
+        REQUIRE_FALSE(parse_settings_json(wrongType).ok());
+
+        std::string notObject = kDefaultSettingsJson;
+        notObject.insert(notObject.find("\"behavior\""), "\"liquidGlass\": [],");
+        REQUIRE_FALSE(parse_settings_json(notObject).ok());
+
+        std::string unknownKey = kDefaultSettingsJson;
+        unknownKey.insert(unknownKey.find("\"behavior\""),
+                          "\"liquidGlass\": {\"legacyIni\": true},");
+        REQUIRE_FALSE(parse_settings_json(unknownKey).ok());
+    }
 }
 
 TEST_CASE("schemaVersion 1 documents migrate old mode identifiers explicitly", "[settings]") {
@@ -151,6 +218,27 @@ TEST_CASE("validate_settings enforces the settings contract", "[settings]") {
         settings.taskbar.monitorScope = L"secondary";
         REQUIRE(validate_settings(settings).code == ErrorCode::InvalidSettings);
     }
+
+    SECTION("liquidGlass specular intensity bounds") {
+        settings.liquidGlass.specularIntensity = -0.01;
+        REQUIRE(validate_settings(settings).code == ErrorCode::InvalidSettings);
+        settings = PrismSettings{};
+        settings.liquidGlass.specularIntensity = 1.01;
+        REQUIRE(validate_settings(settings).code == ErrorCode::InvalidSettings);
+        settings = PrismSettings{};
+        settings.liquidGlass.specularIntensity = std::numeric_limits<double>::quiet_NaN();
+        REQUIRE(validate_settings(settings).code == ErrorCode::InvalidSettings);
+        settings = PrismSettings{};
+        settings.liquidGlass.specularIntensity = std::numeric_limits<double>::infinity();
+        REQUIRE(validate_settings(settings).code == ErrorCode::InvalidSettings);
+        settings = PrismSettings{};
+        settings.liquidGlass.specularIntensity = 0.0;
+        REQUIRE(validate_settings(settings).ok());
+        settings.liquidGlass.specularIntensity = 1.0;
+        REQUIRE(validate_settings(settings).ok());
+        settings.liquidGlass.trayCapsule = false;
+        REQUIRE(validate_settings(settings).ok());
+    }
 }
 
 TEST_CASE("parse_settings_json rejects malformed and unknown fields", "[settings]") {
@@ -204,8 +292,14 @@ TEST_CASE("settings round-trip atomically through settings.json", "[settings]") 
 
     PrismSettings settings = tests::make_settings(L"acrylic", L"#A1B2C3", 0.42, 18.5);
     settings.taskbar.monitorScope = L"primary";
+    settings.liquidGlass.specularIntensity = 0.35;
+    settings.liquidGlass.trayCapsule = false;
     settings.behavior.applyOnStartup = false;
     settings.behavior.followExplorerRestarts = false;
+
+    const std::string serialized = settings_to_json_utf8(settings);
+    REQUIRE(serialized.find("\"liquidGlass\":{\"specularIntensity\":0.35,\"trayCapsule\":false}") !=
+            std::string::npos);
 
     const Status saved = save_settings_file_atomic(file, settings);
     REQUIRE(saved.ok());
@@ -221,6 +315,8 @@ TEST_CASE("settings round-trip atomically through settings.json", "[settings]") 
     REQUIRE(restored.taskbar.tintColor == L"#A1B2C3");
     REQUIRE(restored.taskbar.tintOpacity == 0.42);
     REQUIRE(restored.taskbar.blurRadius == 18.5);
+    REQUIRE(restored.liquidGlass.specularIntensity == 0.35);
+    REQUIRE_FALSE(restored.liquidGlass.trayCapsule);
     REQUIRE_FALSE(restored.behavior.applyOnStartup);
     REQUIRE(restored.behavior.restoreOnExit);
     REQUIRE_FALSE(restored.behavior.followExplorerRestarts);

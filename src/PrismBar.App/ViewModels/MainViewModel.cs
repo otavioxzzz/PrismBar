@@ -22,6 +22,7 @@ public sealed partial class MainViewModel : ObservableObject
     private PrismSettings _currentSettings;
     private bool _syncingColor;
     private bool _syncingOpacity;
+    private bool _syncingSpecular;
     private int _engineAbiVersion = CoreClient.SupportedAbiVersion;
 
     public MainViewModel(
@@ -98,6 +99,15 @@ public sealed partial class MainViewModel : ObservableObject
     private double _tintOpacityPercent = 65;
 
     [ObservableProperty]
+    private double _specularIntensity = 1.0;
+
+    [ObservableProperty]
+    private double _specularIntensityPercent = 100;
+
+    [ObservableProperty]
+    private bool _trayCapsule = true;
+
+    [ObservableProperty]
     private bool _applyOnStartup = true;
 
     [ObservableProperty]
@@ -151,8 +161,14 @@ public sealed partial class MainViewModel : ObservableObject
 
     public string TintOpacityText => $"{Math.Round(TintOpacityPercent, MidpointRounding.AwayFromZero):0}%";
 
+    public string SpecularIntensityText =>
+        $"{Math.Round(SpecularIntensityPercent, MidpointRounding.AwayFromZero):0}%";
+
+    public Visibility IsLiquidGlassVisibility =>
+        PrismModeIds.IsLiquidGlass(SelectedMode) ? Visibility.Visible : Visibility.Collapsed;
+
     public string PreviewSummary => PrismModeIds.IsLiquidGlass(SelectedMode)
-        ? $"{DisplayNameFor(SelectedMode)} · {Math.Round(TintOpacityPercent, MidpointRounding.AwayFromZero):0}%"
+        ? $"{DisplayNameFor(SelectedMode)} · {Math.Round(TintOpacityPercent, MidpointRounding.AwayFromZero):0}% · Brilho {Math.Round(SpecularIntensityPercent, MidpointRounding.AwayFromZero):0}%"
         : $"{DisplayNameFor(SelectedMode)} · {TintColor} · {Math.Round(TintOpacityPercent, MidpointRounding.AwayFromZero):0}%";
 
     public bool IsNotBusy => !IsBusy;
@@ -163,6 +179,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         SyncModeSelections();
         OnPropertyChanged(nameof(SelectedModeDescription));
+        OnPropertyChanged(nameof(IsLiquidGlassVisibility));
         OnPropertyChanged(nameof(PreviewSummary));
     }
 
@@ -256,6 +273,43 @@ public sealed partial class MainViewModel : ObservableObject
             TintOpacityPercent = percent;
         }
         OnPropertyChanged(nameof(TintOpacityText));
+        OnPropertyChanged(nameof(PreviewSummary));
+    }
+
+    partial void OnSpecularIntensityPercentChanged(double value)
+    {
+        if (_syncingSpecular)
+        {
+            return;
+        }
+
+        var intensity = Math.Round(Math.Clamp(value, 0.0, 100.0) / 100.0, 2, MidpointRounding.AwayFromZero);
+        if (Math.Abs(SpecularIntensity - intensity) > 0.0001)
+        {
+            SpecularIntensity = intensity;
+        }
+        OnPropertyChanged(nameof(SpecularIntensityText));
+        OnPropertyChanged(nameof(PreviewSummary));
+    }
+
+    partial void OnSpecularIntensityChanged(double value)
+    {
+        if (_syncingSpecular)
+        {
+            return;
+        }
+
+        var percent = Math.Round(Math.Clamp(value, 0.0, 1.0) * 100.0, MidpointRounding.AwayFromZero);
+        if (Math.Abs(SpecularIntensityPercent - percent) > 0.001)
+        {
+            SpecularIntensityPercent = percent;
+        }
+        OnPropertyChanged(nameof(SpecularIntensityText));
+        OnPropertyChanged(nameof(PreviewSummary));
+    }
+
+    partial void OnTrayCapsuleChanged(bool value)
+    {
         OnPropertyChanged(nameof(PreviewSummary));
     }
 
@@ -415,6 +469,11 @@ public sealed partial class MainViewModel : ObservableObject
                 TintColor = ColorHex.Normalize(TintColor) ?? TintColor.Trim(),
                 TintOpacity = Math.Round(Math.Clamp(TintOpacity, 0.0, 1.0), 3),
             },
+            LiquidGlass = _currentSettings.LiquidGlass with
+            {
+                SpecularIntensity = Math.Round(Math.Clamp(SpecularIntensity, 0.0, 1.0), 2),
+                TrayCapsule = TrayCapsule,
+            },
             Behavior = _currentSettings.Behavior with
             {
                 ApplyOnStartup = ApplyOnStartup,
@@ -434,6 +493,8 @@ public sealed partial class MainViewModel : ObservableObject
 
         SetFormColor(ColorHex.Normalize(settings.Taskbar.TintColor) ?? DefaultTintColor);
         SetFormOpacity(settings.Taskbar.TintOpacity);
+        SetFormSpecular(settings.LiquidGlass.SpecularIntensity);
+        TrayCapsule = settings.LiquidGlass.TrayCapsule;
 
         ApplyOnStartup = settings.Behavior.ApplyOnStartup;
         FollowExplorerRestarts = settings.Behavior.FollowExplorerRestarts;
@@ -442,6 +503,7 @@ public sealed partial class MainViewModel : ObservableObject
             : MonitorScopes.All;
 
         OnPropertyChanged(nameof(SelectedModeDescription));
+        OnPropertyChanged(nameof(IsLiquidGlassVisibility));
         OnPropertyChanged(nameof(PreviewSummary));
     }
 
@@ -484,6 +546,24 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         OnPropertyChanged(nameof(TintOpacityText));
+        OnPropertyChanged(nameof(PreviewSummary));
+    }
+
+    private void SetFormSpecular(double intensity)
+    {
+        var clamped = Math.Clamp(intensity, 0.0, 1.0);
+        _syncingSpecular = true;
+        try
+        {
+            SpecularIntensity = clamped;
+            SpecularIntensityPercent = Math.Round(clamped * 100.0, MidpointRounding.AwayFromZero);
+        }
+        finally
+        {
+            _syncingSpecular = false;
+        }
+
+        OnPropertyChanged(nameof(SpecularIntensityText));
         OnPropertyChanged(nameof(PreviewSummary));
     }
 
@@ -543,7 +623,7 @@ public sealed partial class MainViewModel : ObservableObject
             new ModeOption(
                 PrismModeIds.LiquidGlassLight,
                 "Liquid Glass (Claro)",
-                "Vidro óptico ultra-transparente: cápsula flutuante com tinta branca #FFFFFF de opacidade mínima (até 6% de TintOpacity e 15% de TintLuminosityOpacity, escalando a partir de 0%) para deixar o wallpaper vivo e colorido. Bisel duplo espesso de lente 3D (borda externa especular diagonal de 1.8 px com picos brancos #F5FFFFFF e bisel interno de 1.0 px a 1.8 px de recuo), elevação com ThemeShadow e pílula de vidro interna (#24FFFFFF, borda #CCFFFFFF de 1.2 px) destacando o ícone ativo com animação suave.",
+                "Vidro óptico ultra-transparente: cápsula flutuante com tinta branca #FFFFFF de opacidade mínima (até 6% de TintOpacity e 15% de TintLuminosityOpacity, escalando a partir de 0%) para deixar o wallpaper vivo e colorido. Borda externa orgânica de 1.0 px (#60FFFFFF no topo, #06FFFFFF nas laterais e #30FFFFFF na base), lente convexa interna (#36FFFFFF no topo, transparente em 35% e #1AFFFFFF na base), bisel interno sutil de 0.6 px a 1.8 px de recuo, reflexo especular que acompanha o ponteiro, sombra suave de elevação, pílula de vidro interna (#2AFFFFFF, borda #2CFFFFFF de 0.75 px) com mola de ~220 ms e cápsula secundária na bandeja/relógio.",
                 wallpaper,
                 LiquidGlassPreview.CreateFillBrush(PrismModeIds.LiquidGlassLight, 0.65),
                 SelectMode)
@@ -567,7 +647,7 @@ public sealed partial class MainViewModel : ObservableObject
             new ModeOption(
                 PrismModeIds.LiquidGlassDark,
                 "Liquid Glass (Escuro)",
-                "Vidro óptico ultra-transparente na variante escura: cápsula flutuante com tinta #0B0E14 de opacidade mínima (até 14% de TintOpacity e 18% de TintLuminosityOpacity, escalando a partir de 0%) para deixar o wallpaper vivo e colorido. Bisel duplo espesso de lente 3D (borda externa especular diagonal de 1.8 px com picos brancos #F5FFFFFF e bisel interno de 1.0 px a 1.8 px de recuo), elevação com ThemeShadow e pílula de vidro interna (#18FFFFFF, borda #CCFFFFFF de 1.2 px) destacando o ícone ativo com animação suave.",
+                "Vidro óptico ultra-transparente na variante escura: cápsula flutuante com tinta #0B0E14 de opacidade mínima (até 14% de TintOpacity e 18% de TintLuminosityOpacity, escalando a partir de 0%) para deixar o wallpaper vivo e colorido. Borda externa orgânica de 1.0 px (#60FFFFFF no topo, #06FFFFFF nas laterais e #30FFFFFF na base), lente convexa interna (#36FFFFFF no topo, transparente em 35% e #1AFFFFFF na base), bisel interno sutil de 0.6 px a 1.8 px de recuo, reflexo especular que acompanha o ponteiro, sombra suave de elevação, pílula de vidro interna (#1CFFFFFF, borda #2CFFFFFF de 0.75 px) com mola de ~220 ms e cápsula secundária na bandeja/relógio.",
                 wallpaper,
                 LiquidGlassPreview.CreateFillBrush(PrismModeIds.LiquidGlassDark, 0.65),
                 SelectMode)

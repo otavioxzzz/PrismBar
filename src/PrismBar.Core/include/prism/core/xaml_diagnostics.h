@@ -21,6 +21,8 @@ struct XamlTaskbarStyle {
     std::uint32_t tintRgb{0x202020};
     double tintOpacity{0.65};
     double blurRadius{24.0};
+    double specularIntensity{1.0};
+    bool trayCapsule{true};
 };
 
 /// Boundary for styling the Windows 11 XAML taskbar through XAML Diagnostics.

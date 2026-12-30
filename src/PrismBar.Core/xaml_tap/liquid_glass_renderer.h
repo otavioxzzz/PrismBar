@@ -7,7 +7,10 @@
 
 #include <winrt/Windows.Foundation.Numerics.h>
 #include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.UI.Composition.h>
 #include <winrt/Windows.UI.Xaml.Controls.h>
+#include <winrt/Windows.UI.Xaml.Hosting.h>
+#include <winrt/Windows.UI.Xaml.Input.h>
 #include <winrt/Windows.UI.Xaml.h>
 #include <winrt/Windows.UI.Xaml.Media.h>
 #include <winrt/Windows.UI.Xaml.Shapes.h>
@@ -25,35 +28,31 @@ inline constexpr UINT kLiquidGlassAnimationTimerMs = 15u;
 ///
 /// Responsibilities:
 ///  - Ultra-transparent body: AcrylicBrush(BackgroundSource::Backdrop) with a
-///    minimal tint scaled from zero by the opacity slider (Light: #FFFFFF with
-///    TintOpacity 0.00-0.06 and TintLuminosityOpacity 0.00-0.15; Dark:
-///    #0B0E14 with 0.00-0.14 and 0.00-0.18) so the wallpaper stays vivid.
-///  - Thick double 3D lens bevel:
-///      * BackgroundFill (outer capsule): 1.8 px diagonal LinearGradientBrush
-///        Stroke with bright #F5FFFFFF peaks at the top-left and bottom-right
-///        corners and #40FFFFFF (Light) / #28FFFFFF (Dark) in the middle, plus
-///        ThemeShadow elevation with Translation(0, 0, 16).
-///      * BackgroundStroke (inner bevel, IsHitTestVisible = false): nested
-///        exactly inside the outer capsule (Width/Height - 3.6, margin +1.8,
-///        radius = (Height - 3.6) / 2) with a 1.0 px inverted diagonal Stroke
-///        (#38000000 top-left refraction shadow to #85FFFFFF bottom-right
-///        counter-light) and a subtle vertical Fill (#2AFFFFFF top shine,
-///        #00FFFFFF middle, #18000000 inner bottom shadow).
-///  - Inner glass pill on the focused taskbar app: a lightweight Rectangle is
-///    inserted in the same Panel as the capsule (tracked and removed on
-///    restore), sized around the active TaskListButton with RadiusX = RadiusY
-///    = Height / 2, #CCFFFFFF 1.2 px border and #24FFFFFF (Light) / #18FFFFFF
-///    (Dark) translucent fill, sliding smoothly when the active window changes.
-///    Any risk (no Panel parent, no active button detected, WinRT failure)
-///    fails closed and keeps the double bevel untouched.
-///  - Floating capsule: RadiusX = RadiusY = Height / 2, small vertical margin
-///    and width measured from the visible taskbar buttons inside the main
-///    TaskbarFrame, animated over 150 ms with an ease-out curve.
+///    minimal tint scaled from zero by the opacity slider (Light: #FFFFFF,
+///    Dark: #0B0E14) so the wallpaper stays vivid.
+///  - Organic 1.0 px outer rim on BackgroundFill: vertical LinearGradientBrush
+///    (#60FFFFFF top, #06FFFFFF sides, #30FFFFFF base) scaled by the user's
+///    specular intensity, with an internal convex-lens gradient overlay
+///    (#36FFFFFF top, transparent at 0.35, #1AFFFFFF base) and a subtle
+///    composition DropShadow on a sibling SpriteVisual when supported (with a
+///    guarded ThemeShadow fallback).
+///  - Subtle 0.6 px inner bevel on BackgroundStroke nested 1.8 px inside the
+///    outer capsule with the inverted refraction stroke and vertical fill.
+///  - Pointer specular reflection: the TaskbarFrame pointer position drives a
+///    smoothly interpolated horizontal luminous highlight inside the capsule.
+///  - Inner glass pill on the focused taskbar app (#2AFFFFFF Light / #1CFFFFFF
+///    Dark, #2CFFFFFF 0.75 px border) that slides with a slightly overshooting
+///    spring (~220 ms) and expands by 2 px while moving between apps.
+///  - Secondary floating tray capsule wrapping the system tray/clock markers
+///    with the same material, rim and convex lens when enabled.
+///  - Native artifact cleanup: RunningIndicator ticks are hidden and the
+///    native square hover/selection backgrounds of TaskListButton elements are
+///    neutralized, replaced by an injected soft translucent hover highlight on
+///    PointerEntered/PointerExited.
 ///
-/// Every WinRT/XAML access is wrapped in try/catch. Before the first change to
-/// a tile, its original local Fill/Stroke/StrokeThickness/Shadow/Translation/
-/// IsHitTestVisible/Width/Height/Margin/alignments/RadiusX/RadiusY values are
-/// captured and restored exactly by restore_all() or forget_shape().
+/// Every WinRT/XAML access is wrapped in try/catch and fails closed. Every
+/// modified or injected property is captured and restored exactly by
+/// restore_all() or forget_shape().
 class LiquidGlassRenderer {
 public:
     LiquidGlassRenderer() = default;
@@ -63,18 +62,21 @@ public:
     LiquidGlassRenderer& operator=(const LiquidGlassRenderer&) = delete;
 
     /// Registers the shape (first call captures its original local values) and
-    /// applies the glass material, outer specular stroke or inner bevel.
+    /// applies the glass material, organic outer rim or inner bevel.
     void apply_shape(winrt::Windows::UI::Xaml::Shapes::Shape const& shape,
                      bool stroke,
                      FillMode mode,
-                     double sliderOpacity) noexcept;
+                     double sliderOpacity,
+                     double specularIntensity,
+                     bool trayCapsule) noexcept;
 
     /// Measures visible taskbar buttons inside the main TaskbarFrame, locates
-    /// the focused TaskListButton (CommonStates Active* visual state) and
-    /// updates or animates the floating capsule and inner glass pill geometry.
+    /// the focused TaskListButton (CommonStates Active* visual state), locates
+    /// the tray/clock markers, cleans native artifacts and updates or animates
+    /// the floating capsule, tray capsule, pointer reflection and glass pill.
     /// Returns false when no buttons could be measured (the caller keeps the
     /// previous/original geometry). targetPill is zero/invalid when no active
-    /// button was found (fail-closed: the double bevel stays intact).
+    /// button was found (fail-closed: the bevels stay intact).
     bool refresh_layout(HWND controlWindow,
                         bool animate,
                         CapsuleLayout& targetLayout,
@@ -84,14 +86,15 @@ public:
                         double& minLeft,
                         double& maxRight) noexcept;
 
-    /// Advances the capsule/pill animation. Returns true while it is running.
+    /// Advances capsule/pill/tray spring animation, pointer reflection smoothing
+    /// and hover highlight fade. Returns true while any animation is running.
     bool tick_animation() noexcept;
 
     /// Restores a single shape and stops tracking it (element removed/rebound).
     void forget_shape(winrt::Windows::UI::Xaml::Shapes::Shape const& shape) noexcept;
 
-    /// Removes the injected pill and restores every tracked shape exactly,
-    /// clearing all renderer state.
+    /// Removes all injected elements and restores every modified property
+    /// exactly, clearing all renderer state.
     void restore_all() noexcept;
 
     [[nodiscard]] bool empty() const noexcept { return shapes_.empty(); }
@@ -117,6 +120,18 @@ private:
         winrt::Windows::Foundation::IInspectable savedRadiusY{nullptr};
     };
 
+    struct PropertyOverride {
+        winrt::weak_ref<winrt::Windows::UI::Xaml::UIElement> element{};
+        winrt::Windows::UI::Xaml::DependencyProperty property{nullptr};
+        winrt::Windows::Foundation::IInspectable saved{nullptr};
+    };
+
+    struct HoverAttachment {
+        winrt::weak_ref<winrt::Windows::UI::Xaml::UIElement> button{};
+        winrt::event_token enteredToken{};
+        winrt::event_token exitedToken{};
+    };
+
     /// Builds the AcrylicBrush glass material for a Liquid Glass variant.
     [[nodiscard]] static winrt::Windows::UI::Xaml::Media::AcrylicBrush MakeMaterialBrush(
         FillMode mode,
@@ -127,38 +142,131 @@ private:
     void restore_shape(GlassShape& entry) noexcept;
     void apply_entry_layout(GlassShape& entry, const CapsuleLayout& outerLayout) noexcept;
     void apply_layout_to_all(const CapsuleLayout& layout) noexcept;
+
     [[nodiscard]] bool measure_buttons(winrt::Windows::UI::Xaml::FrameworkElement const& taskbarFrame,
                                        double& contentLeft,
                                        double& contentRight,
                                        std::size_t& count,
                                        bool& activeFound,
                                        double& activeLeft,
-                                       double& activeRight) const noexcept;
+                                       double& activeRight,
+                                       bool& trayFound,
+                                       double& trayLeft,
+                                       double& trayRight) noexcept;
 
-    /// Ensures the inner pill Rectangle is attached to the same Panel as the
-    /// capsule reference shape. Returns false (fail-closed) on any failure.
-    bool ensure_pill(winrt::Windows::UI::Xaml::Shapes::Shape const& reference) noexcept;
-    void update_pill_style() noexcept;
+    /// Injected element management (lens, pointer highlight, tray capsule, pill
+    /// and hover highlight) anchored after the tracked background shapes.
+    bool ensure_overlays(winrt::Windows::UI::Xaml::Shapes::Shape const& reference) noexcept;
+    void remove_overlays() noexcept;
+    void update_overlay_styles() noexcept;
+    void apply_main_overlays(const CapsuleLayout& layout) noexcept;
+    void apply_tray_layout(const CapsuleLayout& layout) noexcept;
     void apply_pill_layout(const PillLayout& layout) noexcept;
-    void remove_pill() noexcept;
+    void apply_hover_layout(const PillLayout& layout) noexcept;
+    void update_pointer_brush() noexcept;
+
+    /// Composition DropShadow attached to a sibling SpriteVisual behind the
+    /// capsule, with guarded fallback to ThemeShadow.
+    bool ensure_composition_shadow(winrt::Windows::UI::Xaml::Shapes::Shape const& shape) noexcept;
+    void update_composition_shadow(const CapsuleLayout& layout) noexcept;
+    void remove_composition_shadow() noexcept;
+
+    /// Pointer tracking on the TaskbarFrame (RAII event_revoker) and smooth
+    /// focus point interpolation.
+    bool ensure_pointer_hooks(winrt::Windows::UI::Xaml::FrameworkElement const& taskbarFrame) noexcept;
+    void release_pointer_hooks() noexcept;
+    void on_frame_pointer_moved(winrt::Windows::UI::Xaml::UIElement const& frame,
+                                winrt::Windows::UI::Xaml::Input::PointerRoutedEventArgs const& args) noexcept;
+    void on_frame_pointer_exited() noexcept;
+    bool update_pointer_smoothing(double deltaMs) noexcept;
+
+    /// Per-button hover event tokens and artifact overrides for TaskListButton.
+    void attach_button_hover(winrt::Windows::UI::Xaml::UIElement const& button) noexcept;
+    void release_button_hover() noexcept;
+    void on_button_pointer_entered(winrt::Windows::UI::Xaml::UIElement const& button) noexcept;
+    void on_button_pointer_exited(winrt::Windows::UI::Xaml::UIElement const& button) noexcept;
+    bool update_hover_smoothing(double deltaMs) noexcept;
+
+    void neutralize_running_indicator(winrt::Windows::UI::Xaml::UIElement const& element) noexcept;
+    void neutralize_hover_background(winrt::Windows::UI::Xaml::UIElement const& element) noexcept;
+    void restore_artifacts() noexcept;
+    bool has_property_override(winrt::Windows::UI::Xaml::UIElement const& element,
+                               winrt::Windows::UI::Xaml::DependencyProperty const& property) const noexcept;
+    void override_property(winrt::Windows::UI::Xaml::UIElement const& element,
+                           winrt::Windows::UI::Xaml::DependencyProperty const& property,
+                           winrt::Windows::Foundation::IInspectable const& value) noexcept;
+
     bool start_timer(HWND window) noexcept;
     void stop_timer() noexcept;
+    void ensure_tick_timer() noexcept;
 
     std::vector<GlassShape> shapes_;
+    std::vector<PropertyOverride> propertyOverrides_;
+    std::vector<HoverAttachment> hoverAttachments_;
+
+    winrt::Windows::UI::Xaml::Shapes::Rectangle lens_{nullptr};
+    winrt::Windows::UI::Xaml::Shapes::Rectangle pointer_{nullptr};
     winrt::Windows::UI::Xaml::Shapes::Rectangle pill_{nullptr};
-    winrt::weak_ref<winrt::Windows::UI::Xaml::Controls::Panel> pillParent_{};
-    bool pillInCanvas_{false};
+    winrt::Windows::UI::Xaml::Shapes::Rectangle hoverHighlight_{nullptr};
+    winrt::Windows::UI::Xaml::Shapes::Rectangle trayOuter_{nullptr};
+    winrt::Windows::UI::Xaml::Shapes::Rectangle trayBevel_{nullptr};
+    winrt::Windows::UI::Xaml::Shapes::Rectangle trayLens_{nullptr};
+
+    winrt::Windows::UI::Xaml::Media::LinearGradientBrush pointerBrush_{nullptr};
+
+    winrt::weak_ref<winrt::Windows::UI::Xaml::Controls::Panel> overlayParent_{};
+    bool overlaysInCanvas_{false};
+    bool overlaysReady_{false};
+
+    winrt::weak_ref<winrt::Windows::UI::Xaml::FrameworkElement> taskbarFrame_{};
+    winrt::Windows::UI::Xaml::UIElement::PointerMoved_revoker framePointerMoved_{};
+    winrt::Windows::UI::Xaml::UIElement::PointerExited_revoker framePointerExited_{};
+    bool frameHooksAttached_{false};
+
+    winrt::weak_ref<winrt::Windows::UI::Xaml::UIElement> hoveredButton_{};
+    PillLayout hoverLayout_{};
+
+    winrt::Windows::UI::Composition::SpriteVisual shadowVisual_{nullptr};
+    winrt::Windows::UI::Composition::DropShadow dropShadow_{nullptr};
+    winrt::Windows::UI::Composition::ContainerVisual shadowParent_{nullptr};
+    winrt::weak_ref<winrt::Windows::UI::Xaml::Shapes::Shape> shadowAnchor_{};
+    bool compositionShadowActive_{false};
+
     FillMode mode_{FillMode::Default};
+    double sliderOpacity_{0.0};
+    double specularIntensity_{1.0};
+    bool trayCapsuleEnabled_{true};
 
     CapsuleLayout currentLayout_{};
     CapsuleLayout targetLayout_{};
     CapsuleLayout animationStartLayout_{};
+    CapsuleLayout currentTray_{};
+    CapsuleLayout targetTray_{};
+    CapsuleLayout animationStartTray_{};
     PillLayout currentPill_{};
     PillLayout targetPill_{};
     PillLayout animationStartPill_{};
     unsigned long long animationStartTick_{0};
     bool hasLayout_{false};
+    bool trayWasUsable_{false};
     bool animating_{false};
+    bool pillMotion_{false};
+    bool trayMotion_{false};
+
+    // Pointer specular reflection state (normalized focus 0..1 inside capsule).
+    double pointerFocus_{0.5};
+    double pointerTargetFocus_{0.5};
+    double pointerOpacity_{0.0};
+    double pointerTargetOpacity_{0.0};
+    bool pointerActive_{false};
+
+    // Hover highlight fade state.
+    double hoverOpacity_{0.0};
+    double hoverTargetOpacity_{0.0};
+    bool hoverVisible_{false};
+
+    unsigned long long lastTick_{0};
+    HWND controlWindow_{nullptr};
     HWND timerWindow_{nullptr};
 };
 

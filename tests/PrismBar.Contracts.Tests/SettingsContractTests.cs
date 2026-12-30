@@ -27,6 +27,11 @@ public sealed class SettingsContractTests
                 TintOpacity = 0.42,
                 BlurRadius = 18.5,
             },
+            LiquidGlass = new LiquidGlassSettings
+            {
+                SpecularIntensity = 0.35,
+                TrayCapsule = false,
+            },
             Behavior = new BehaviorSettings
             {
                 ApplyOnStartup = false,
@@ -40,7 +45,35 @@ public sealed class SettingsContractTests
 
         Assert.Contains("\"activeMode\":\"acrylic\"", json, StringComparison.Ordinal);
         Assert.Contains("\"tintOpacity\":0.42", json, StringComparison.Ordinal);
+        Assert.Contains("\"liquidGlass\":{\"specularIntensity\":0.35,\"trayCapsule\":false}", json, StringComparison.Ordinal);
         Assert.Equal(settings, restored);
+    }
+
+    [Fact]
+    public void LegacyV2DocumentsWithoutLiquidGlassUseSafeDefaults()
+    {
+        const string legacyJson = """
+            {"schemaVersion":2,"activeMode":"liquid-glass-light","taskbar":{"monitorScope":"all","tintColor":"#202020","tintOpacity":0.65,"blurRadius":24},"behavior":{"applyOnStartup":true,"restoreOnExit":true,"followExplorerRestarts":true}}
+            """;
+
+        var settings = JsonSerializer.Deserialize<PrismSettings>(legacyJson, PrismJson.Options);
+
+        Assert.NotNull(settings);
+        Assert.Equal(new LiquidGlassSettings(), settings!.LiquidGlass);
+        Assert.Equal(1.0, settings.LiquidGlass.SpecularIntensity);
+        Assert.True(settings.LiquidGlass.TrayCapsule);
+        Assert.Empty(PrismSettingsValidator.Validate(settings));
+
+        const string partialJson = """
+            {"schemaVersion":2,"activeMode":"liquid-glass-dark","taskbar":{"monitorScope":"all","tintColor":"#202020","tintOpacity":0.65,"blurRadius":24},"liquidGlass":{"specularIntensity":0.25},"behavior":{"applyOnStartup":true,"restoreOnExit":true,"followExplorerRestarts":true}}
+            """;
+
+        var partial = JsonSerializer.Deserialize<PrismSettings>(partialJson, PrismJson.Options);
+
+        Assert.NotNull(partial);
+        Assert.Equal(0.25, partial!.LiquidGlass.SpecularIntensity);
+        Assert.True(partial.LiquidGlass.TrayCapsule);
+        Assert.Empty(PrismSettingsValidator.Validate(partial));
     }
 
     [Fact]
@@ -100,6 +133,10 @@ public sealed class SettingsContractTests
     [InlineData("blur-high")]
     [InlineData("scope")]
     [InlineData("restore")]
+    [InlineData("specular-low")]
+    [InlineData("specular-high")]
+    [InlineData("specular-nan")]
+    [InlineData("specular-infinity")]
     public void ValidatorRejectsContractViolations(string mutation)
     {
         var settings = PrismSettings.CreateDefault();
@@ -113,6 +150,10 @@ public sealed class SettingsContractTests
             "blur-low" => settings with { Taskbar = settings.Taskbar with { BlurRadius = -1 } },
             "blur-high" => settings with { Taskbar = settings.Taskbar with { BlurRadius = 64.1 } },
             "scope" => settings with { Taskbar = settings.Taskbar with { MonitorScope = "secondary" } },
+            "specular-low" => settings with { LiquidGlass = settings.LiquidGlass with { SpecularIntensity = -0.01 } },
+            "specular-high" => settings with { LiquidGlass = settings.LiquidGlass with { SpecularIntensity = 1.01 } },
+            "specular-nan" => settings with { LiquidGlass = settings.LiquidGlass with { SpecularIntensity = double.NaN } },
+            "specular-infinity" => settings with { LiquidGlass = settings.LiquidGlass with { SpecularIntensity = double.PositiveInfinity } },
             "restore" => settings with { Behavior = settings.Behavior with { RestoreOnExit = false } },
             _ => throw new ArgumentOutOfRangeException(nameof(mutation)),
         };
@@ -136,6 +177,24 @@ public sealed class SettingsContractTests
 
         Assert.True(exception.Errors.Count >= 4);
         Assert.Contains(exception.Errors, error => error.Contains("restoreOnExit", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ValidatorAcceptsLiquidGlassBoundaryValues()
+    {
+        var settings = PrismSettings.CreateDefault() with
+        {
+            ActiveMode = PrismModeIds.LiquidGlassLight,
+            LiquidGlass = new LiquidGlassSettings { SpecularIntensity = 0.0, TrayCapsule = false },
+        };
+
+        Assert.Empty(PrismSettingsValidator.Validate(settings));
+
+        settings = settings with
+        {
+            LiquidGlass = new LiquidGlassSettings { SpecularIntensity = 1.0, TrayCapsule = true },
+        };
+        Assert.Empty(PrismSettingsValidator.Validate(settings));
     }
 
     [Fact]

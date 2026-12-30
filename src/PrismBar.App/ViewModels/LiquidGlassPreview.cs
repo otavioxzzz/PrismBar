@@ -9,8 +9,9 @@ namespace PrismBar.App.ViewModels;
 /// Managed preview mirror of the Liquid Glass recipes in
 /// <c>src/PrismBar.Core/xaml_tap/xaml_tap_protocol.h</c> and
 /// <c>liquid_glass_layout.h</c>. Used by the mode tiles and by the live
-/// preview capsule in AppearancePage (ultra-transparent body, thick double
-/// 3D bevel and inner glass pill on the active icon).
+/// preview capsule in AppearancePage (ultra-transparent body, organic 1 px rim,
+/// internal convex lens, subtle 0.6 px bevel, specular pointer reflection,
+/// spring-driven pill and secondary tray capsule).
 /// </summary>
 internal static class LiquidGlassPreview
 {
@@ -18,21 +19,22 @@ internal static class LiquidGlassPreview
     public const double LightTintLuminosityOpacityScale = 0.15;
     public const double DarkTintOpacityScale = 0.14;
     public const double DarkTintLuminosityOpacityScale = 0.18;
-    public const double SpecularStrokeThickness = 1.8;
+    public const double SpecularStrokeThickness = 1.0;
     public const double InnerBevelInset = 1.8;
-    public const double InnerBevelStrokeThickness = 1.0;
-    public const double PillStrokeThickness = 1.2;
+    public const double InnerBevelStrokeThickness = 0.6;
+    public const double PillStrokeThickness = 0.75;
     public const double ElevationZ = 16.0;
 
-    public const byte PillFillAlphaLight = 0x24;
-    public const byte PillFillAlphaDark = 0x18;
-    public const byte PillStrokeAlpha = 0xCC;
-
-    private const byte SpecularPeakAlpha = 0xF5;
-    private const byte SpecularLightMidAlpha = 0x40;
-    private const byte SpecularDarkMidAlpha = 0x28;
+    public const byte PillFillAlphaLight = 0x2A;
+    public const byte PillFillAlphaDark = 0x1C;
+    public const byte PillStrokeAlpha = 0x2C;
+    public const byte SpecularTopAlpha = 0x60;
+    public const byte SpecularSideAlpha = 0x06;
+    public const byte SpecularBaseAlpha = 0x30;
+    public const byte PointerHighlightPeakAlpha = 0x66;
 
     private static readonly double[] SpecularOffsets = [0.00, 0.50, 1.00];
+    private static readonly double[] ConvexLensOffsets = [0.00, 0.35, 1.00];
     private static readonly double[] BevelOffsets = [0.00, 0.50, 1.00];
 
     private static readonly Color InnerBevelShadowColor = ColorHex.FromArgb(0x38, 0x00, 0x00, 0x00);
@@ -43,7 +45,11 @@ internal static class LiquidGlassPreview
     private static readonly Color InnerBevelBottomShadowColor = ColorHex.FromArgb(0x18, 0x00, 0x00, 0x00);
     private static readonly Color PillStrokeColor = ColorHex.FromArgb(PillStrokeAlpha, 0xFF, 0xFF, 0xFF);
 
-    public static double SpecularAlpha(string modeId, double position)
+    /// <summary>
+    /// Organic outer rim alpha at a normalized vertical position, scaled by the
+    /// specular intensity (0..1): #60FFFFFF top, #06FFFFFF sides, #30FFFFFF base.
+    /// </summary>
+    public static double SpecularAlpha(string modeId, double position, double intensity = 1.0)
     {
         if (!PrismModeIds.IsLiquidGlass(modeId))
         {
@@ -51,29 +57,31 @@ internal static class LiquidGlassPreview
         }
 
         var t = double.IsFinite(position) ? Math.Clamp(position, 0.0, 1.0) : 0.0;
-        var light = string.Equals(modeId, PrismModeIds.LiquidGlassLight, StringComparison.Ordinal);
-        var peak = SpecularPeakAlpha / 255.0;
-        var middle = (light ? SpecularLightMidAlpha : SpecularDarkMidAlpha) / 255.0;
-        double[] alphas = [peak, middle, peak];
-        return SampleStops(SpecularOffsets, alphas, t);
+        var scale = double.IsFinite(intensity) ? Math.Clamp(intensity, 0.0, 1.0) : 1.0;
+        double[] alphas =
+        [
+            SpecularTopAlpha / 255.0,
+            SpecularSideAlpha / 255.0,
+            SpecularBaseAlpha / 255.0,
+        ];
+        return SampleStops(SpecularOffsets, alphas, t) * scale;
     }
 
     /// <summary>
-    /// Outer capsule specular rim: diagonal gradient with pure bright white
-    /// #F5FFFFFF peaks at the top-left and bottom-right corners and a softened
-    /// middle (#40FFFFFF Light / #28FFFFFF Dark).
+    /// Outer capsule organic rim: vertical gradient with #60FFFFFF at the top,
+    /// #06FFFFFF on the sides and #30FFFFFF at the base, scaled by intensity.
     /// </summary>
-    public static Brush CreateSpecularBrush(string modeId)
+    public static Brush CreateSpecularBrush(string modeId, double intensity = 1.0)
     {
         var brush = new LinearGradientBrush
         {
             StartPoint = new Point(0.0, 0.0),
-            EndPoint = new Point(1.0, 1.0),
+            EndPoint = new Point(0.0, 1.0),
         };
 
         foreach (var offset in SpecularOffsets)
         {
-            var alpha = (byte)Math.Round(SpecularAlpha(modeId, offset) * 255.0, MidpointRounding.AwayFromZero);
+            var alpha = ToByte(SpecularAlpha(modeId, offset, intensity));
             brush.GradientStops.Add(new GradientStop
             {
                 Offset = offset,
@@ -81,6 +89,71 @@ internal static class LiquidGlassPreview
             });
         }
 
+        return brush;
+    }
+
+    /// <summary>
+    /// Internal convex lens gradient: #36FFFFFF at the top, transparent by 0.35
+    /// and #1AFFFFFF at the base, scaled by the specular intensity.
+    /// </summary>
+    public static Brush CreateConvexLensBrush(double intensity = 1.0)
+    {
+        var scale = double.IsFinite(intensity) ? Math.Clamp(intensity, 0.0, 1.0) : 1.0;
+        byte[] alphas =
+        [
+            ScaleAlpha(0x36, scale),
+            ScaleAlpha(0x00, scale),
+            ScaleAlpha(0x1A, scale),
+        ];
+        var brush = new LinearGradientBrush
+        {
+            StartPoint = new Point(0.0, 0.0),
+            EndPoint = new Point(0.0, 1.0),
+        };
+
+        for (var index = 0; index < ConvexLensOffsets.Length; index++)
+        {
+            brush.GradientStops.Add(new GradientStop
+            {
+                Offset = ConvexLensOffsets[index],
+                Color = ColorHex.FromArgb(alphas[index], 0xFF, 0xFF, 0xFF),
+            });
+        }
+
+        return brush;
+    }
+
+    /// <summary>
+    /// Horizontal pointer specular reflection: transparent ends with a luminous
+    /// white midpoint at <paramref name="focus"/> (normalized 0..1).
+    /// </summary>
+    public static Brush CreatePointerHighlightBrush(double focus, double intensity = 1.0, double opacity = 1.0)
+    {
+        var center = double.IsFinite(focus) ? Math.Clamp(focus, 0.0, 1.0) : 0.5;
+        var scale = double.IsFinite(intensity) ? Math.Clamp(intensity, 0.0, 1.0) : 1.0;
+        var fade = double.IsFinite(opacity) ? Math.Clamp(opacity, 0.0, 1.0) : 0.0;
+        var peak = ToByte((PointerHighlightPeakAlpha / 255.0) * scale * fade);
+        const double halfWidth = 0.24;
+        var brush = new LinearGradientBrush
+        {
+            StartPoint = new Point(center - halfWidth, 0.5),
+            EndPoint = new Point(center + halfWidth, 0.5),
+        };
+        brush.GradientStops.Add(new GradientStop
+        {
+            Offset = 0.0,
+            Color = ColorHex.FromArgb(0, 0xFF, 0xFF, 0xFF),
+        });
+        brush.GradientStops.Add(new GradientStop
+        {
+            Offset = 0.5,
+            Color = ColorHex.FromArgb(peak, 0xFF, 0xFF, 0xFF),
+        });
+        brush.GradientStops.Add(new GradientStop
+        {
+            Offset = 1.0,
+            Color = ColorHex.FromArgb(0, 0xFF, 0xFF, 0xFF),
+        });
         return brush;
     }
 
@@ -147,6 +220,12 @@ internal static class LiquidGlassPreview
 
     public static Brush CreatePillStrokeBrush() => new SolidColorBrush(PillStrokeColor);
 
+    public static Brush CreateHoverFillBrush(string modeId)
+    {
+        var dark = string.Equals(modeId, PrismModeIds.LiquidGlassDark, StringComparison.Ordinal);
+        return new SolidColorBrush(ColorHex.FromArgb(dark ? (byte)0x14 : (byte)0x1F, 0xFF, 0xFF, 0xFF));
+    }
+
     public static AcrylicBrush CreateFillBrush(string modeId, double sliderOpacity)
     {
         var slider = double.IsFinite(sliderOpacity) ? Math.Clamp(sliderOpacity, 0.0, 1.0) : 0.0;
@@ -156,7 +235,7 @@ internal static class LiquidGlassPreview
             : ColorHex.FromArgb(255, 0xFF, 0xFF, 0xFF);
         var tintOpacity = slider * (dark ? DarkTintOpacityScale : LightTintOpacityScale);
         var luminosityOpacity = slider * (dark ? DarkTintLuminosityOpacityScale : LightTintLuminosityOpacityScale);
-        var fallbackAlpha = (byte)Math.Round(tintOpacity * 255.0, MidpointRounding.AwayFromZero);
+        var fallbackAlpha = ToByte(tintOpacity);
 
         return new AcrylicBrush
         {
@@ -166,6 +245,14 @@ internal static class LiquidGlassPreview
             FallbackColor = ColorHex.FromArgb(fallbackAlpha, tint.R, tint.G, tint.B),
         };
     }
+
+    private static byte ToByte(double unit)
+    {
+        var rounded = Math.Round(Math.Clamp(unit, 0.0, 1.0) * 255.0, MidpointRounding.AwayFromZero);
+        return (byte)Math.Clamp(rounded, 0.0, 255.0);
+    }
+
+    private static byte ScaleAlpha(byte alpha, double scale) => ToByte((alpha / 255.0) * scale);
 
     private static double SampleStops(double[] offsets, double[] values, double position)
     {
