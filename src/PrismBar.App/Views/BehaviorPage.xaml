@@ -1,0 +1,144 @@
+<Page
+  x:Class="PrismBar.App.Views.BehaviorPage"
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:controls="using:CommunityToolkit.WinUI.Controls"
+  Background="Transparent">
+
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+
+    <Grid Padding="36,24,36,12" ColumnSpacing="16">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+
+      <TextBlock
+        Text="Comportamento"
+        Style="{StaticResource TitleTextBlockStyle}"
+        VerticalAlignment="Center" />
+
+      <StackPanel
+        Grid.Column="1"
+        Orientation="Horizontal"
+        Spacing="8"
+        VerticalAlignment="Center">
+        <ProgressRing
+          Width="20"
+          Height="20"
+          Margin="0,0,4,0"
+          VerticalAlignment="Center"
+          IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
+        <Button
+          Command="{x:Bind ViewModel.RestoreCommand}"
+          AutomationProperties.Name="Restaurar taskbar">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <FontIcon Glyph="&#xE7A7;" FontSize="14" />
+            <TextBlock Text="Restaurar taskbar" />
+          </StackPanel>
+        </Button>
+        <Button
+          Style="{StaticResource AccentButtonStyle}"
+          Command="{x:Bind ViewModel.ApplyCommand}"
+          AutomationProperties.Name="Aplicar alterações">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <FontIcon Glyph="&#xE73E;" FontSize="14" />
+            <TextBlock Text="Aplicar alterações" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
+    </Grid>
+
+    <ScrollViewer
+      Grid.Row="1"
+      HorizontalScrollBarVisibility="Disabled"
+      VerticalScrollBarVisibility="Auto"
+      IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}">
+      <StackPanel
+        Margin="36,4,36,36"
+        MaxWidth="1000"
+        Spacing="4">
+
+        <TextBlock
+          Margin="2,4,0,8"
+          Text="Inicialização e ciclo de vida"
+          Style="{StaticResource BodyStrongTextBlockStyle}" />
+
+        <controls:SettingsCard
+          Header="Aplicar ao iniciar"
+          Description="Aplica automaticamente o modo salvo quando o PrismBar é iniciado com o Windows."
+          CornerRadius="8">
+          <controls:SettingsCard.HeaderIcon>
+            <FontIcon Glyph="&#xE7E8;" />
+          </controls:SettingsCard.HeaderIcon>
+          <ToggleSwitch
+            OnContent=""
+            OffContent=""
+            IsOn="{x:Bind ViewModel.ApplyOnStartup, Mode=TwoWay}"
+            AutomationProperties.Name="Aplicar ao iniciar" />
+        </controls:SettingsCard>
+
+        <controls:SettingsCard
+          Header="Seguir reinícios do Explorer"
+          Description="Reaplica o modo ativo quando o explorer.exe é reiniciado."
+          CornerRadius="8">
+          <controls:SettingsCard.HeaderIcon>
+            <FontIcon Glyph="&#xE72C;" />
+          </controls:SettingsCard.HeaderIcon>
+          <ToggleSwitch
+            OnContent=""
+            OffContent=""
+            IsOn="{x:Bind ViewModel.FollowExplorerRestarts, Mode=TwoWay}"
+            AutomationProperties.Name="Seguir reinícios do Explorer" />
+        </controls:SettingsCard>
+
+        <controls:SettingsCard
+          Header="Restaurar ao sair"
+          Description="Sempre ativado por segurança: a barra de tarefas volta ao padrão do Windows ao sair."
+          CornerRadius="8">
+          <controls:SettingsCard.HeaderIcon>
+            <FontIcon Glyph="&#xE785;" />
+          </controls:SettingsCard.HeaderIcon>
+          <ToggleSwitch
+            OnContent=""
+            OffContent=""
+            IsEnabled="False"
+            IsOn="True"
+            AutomationProperties.Name="Restaurar ao sair" />
+        </controls:SettingsCard>
+
+        <TextBlock
+          Margin="2,20,0,8"
+          Text="Monitores"
+          Style="{StaticResource BodyStrongTextBlockStyle}" />
+
+        <controls:SettingsCard
+          Header="Escopo de monitores"
+          Description="Define quais barras de tarefas recebem o efeito: todas as telas ou somente a principal."
+          CornerRadius="8">
+          <controls:SettingsCard.HeaderIcon>
+            <FontIcon Glyph="&#xE7F4;" />
+          </controls:SettingsCard.HeaderIcon>
+          <ComboBox
+            MinWidth="240"
+            ItemsSource="{x:Bind ViewModel.MonitorScopeOptions}"
+            DisplayMemberPath="DisplayName"
+            SelectedValuePath="Id"
+            SelectedValue="{x:Bind ViewModel.SelectedMonitorScope, Mode=TwoWay}"
+            AutomationProperties.Name="Escopo de monitores" />
+        </controls:SettingsCard>
+
+        <TextBlock
+          Margin="2,12,0,0"
+          Text="As alterações de comportamento são aplicadas ao clicar em Aplicar alterações e salvas em %LOCALAPPDATA%\PrismBar\settings.json."
+          TextWrapping="Wrap"
+          Style="{StaticResource CaptionTextBlockStyle}"
+          Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</Page>

@@ -1,149 +1,129 @@
 <Window
-    x:Class="PrismBar.App.MainWindow"
-    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    mc:Ignorable="d">
+  x:Class="PrismBar.App.MainWindow"
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+  xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+  mc:Ignorable="d">
 
-    <Grid Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+  <Window.SystemBackdrop>
+    <MicaBackdrop Kind="BaseAlt" />
+  </Window.SystemBackdrop>
+
+  <Grid x:Name="RootGrid">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="48" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+
+    <!--  Custom Windows 11 style title bar: back button, app icon + title, caption buttons spacer  -->
+    <Grid Grid.Row="0" Background="Transparent">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+
+      <Button
+        x:Name="BackButton"
+        Grid.Column="0"
+        Width="36"
+        Height="32"
+        Margin="8,0,4,0"
+        Padding="0"
+        HorizontalAlignment="Center"
+        VerticalAlignment="Center"
+        Background="Transparent"
+        BorderThickness="0"
+        CornerRadius="4"
+        Click="OnBackButtonClick"
+        IsEnabled="False"
+        ToolTipService.ToolTip="Voltar"
+        AutomationProperties.Name="Voltar">
+        <FontIcon Glyph="&#xE72B;" FontSize="15" />
+      </Button>
+
+      <Grid x:Name="TitleBarDragRegion" Grid.Column="1" Background="Transparent">
+        <StackPanel
+          Margin="6,0,0,0"
+          VerticalAlignment="Center"
+          Orientation="Horizontal"
+          Spacing="10"
+          IsHitTestVisible="False">
+          <Image
+            Width="20"
+            Height="20"
+            VerticalAlignment="Center"
+            Source="ms-appx:///Assets/PrismBar.png" />
+          <TextBlock
+            Text="PrismBar"
+            FontSize="14"
+            FontWeight="SemiBold"
+            VerticalAlignment="Center"
+            Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+        </StackPanel>
+      </Grid>
+
+      <Border x:Name="CaptionSpacer" Grid.Column="2" Width="140" />
+    </Grid>
+
+    <NavigationView
+      x:Name="NavView"
+      Grid.Row="1"
+      Background="Transparent"
+      PaneDisplayMode="Left"
+      OpenPaneLength="260"
+      CompactPaneLength="48"
+      IsPaneToggleButtonVisible="False"
+      IsBackButtonVisible="Collapsed"
+      IsSettingsVisible="False"
+      AlwaysShowHeader="False"
+      IsTitleBarAutoPaddingEnabled="False"
+      SelectionFollowsFocus="Disabled"
+      SelectionChanged="OnNavSelectionChanged">
+      <NavigationView.Resources>
+        <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="Transparent" />
+        <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="Transparent" />
+        <SolidColorBrush x:Key="NavigationViewContentBackground" Color="Transparent" />
+      </NavigationView.Resources>
+
+      <NavigationView.MenuItems>
+        <NavigationViewItem x:Name="AppearanceNavItem" Content="Aparência" Tag="appearance">
+          <NavigationViewItem.Icon>
+            <FontIcon Glyph="&#xE790;" />
+          </NavigationViewItem.Icon>
+        </NavigationViewItem>
+        <NavigationViewItem x:Name="BehaviorNavItem" Content="Comportamento" Tag="behavior">
+          <NavigationViewItem.Icon>
+            <FontIcon Glyph="&#xE713;" />
+          </NavigationViewItem.Icon>
+        </NavigationViewItem>
+        <NavigationViewItem x:Name="AboutNavItem" Content="Sobre" Tag="about">
+          <NavigationViewItem.Icon>
+            <FontIcon Glyph="&#xE946;" />
+          </NavigationViewItem.Icon>
+        </NavigationViewItem>
+      </NavigationView.MenuItems>
+
+      <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <Grid Padding="32,28,32,18" ColumnSpacing="16">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
+        <InfoBar
+          Grid.Row="0"
+          Margin="36,10,36,0"
+          IsOpen="{x:Bind ViewModel.IsStatusOpen, Mode=TwoWay}"
+          Severity="{x:Bind ViewModel.StatusSeverity, Mode=OneWay}"
+          Message="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
+          IsClosable="True" />
 
-            <StackPanel Spacing="4">
-                <TextBlock Text="PrismBar" Style="{StaticResource TitleTextBlockStyle}" />
-                <TextBlock
-                    Text="Aparência da barra de tarefas"
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Style="{StaticResource BodyTextBlockStyle}" />
-            </StackPanel>
-
-            <ProgressRing
-                Grid.Column="1"
-                Width="24"
-                Height="24"
-                VerticalAlignment="Center"
-                IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
-        </Grid>
-
-        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
-            <Grid Padding="32,0,32,32">
-                <StackPanel MaxWidth="820" HorizontalAlignment="Stretch" Spacing="16">
-
-                    <InfoBar
-                        IsOpen="{x:Bind ViewModel.IsStatusOpen, Mode=TwoWay}"
-                        Severity="{x:Bind ViewModel.StatusSeverity, Mode=OneWay}"
-                        Message="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
-                        IsClosable="True" />
-
-                    <ContentControl
-                        HorizontalContentAlignment="Stretch"
-                        IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}">
-                    <StackPanel Spacing="16">
-
-                        <Border
-                            Padding="20"
-                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                            BorderThickness="1"
-                            CornerRadius="8">
-                            <StackPanel Spacing="10">
-                                <TextBlock Text="Modo da barra de tarefas" Style="{StaticResource SubtitleTextBlockStyle}" />
-                                <ComboBox
-                                    HorizontalAlignment="Stretch"
-                                    ItemsSource="{x:Bind ViewModel.Modes}"
-                                    DisplayMemberPath="DisplayName"
-                                    SelectedValuePath="Id"
-                                    SelectedValue="{x:Bind ViewModel.SelectedMode, Mode=TwoWay}" />
-                                <TextBlock
-                                    Text="{x:Bind ViewModel.SelectedModeDescription, Mode=OneWay}"
-                                    TextWrapping="Wrap"
-                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            </StackPanel>
-                        </Border>
-
-                        <Border
-                            Padding="20"
-                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                            BorderThickness="1"
-                            CornerRadius="8">
-                            <StackPanel Spacing="16">
-                                <TextBlock Text="Tinta" Style="{StaticResource SubtitleTextBlockStyle}" />
-
-                                <Grid ColumnSpacing="20">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="180" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-
-                                    <StackPanel Spacing="6">
-                                        <TextBlock Text="Cor da tinta (TintColor, #RRGGBB)" />
-                                        <TextBox
-                                            MaxLength="7"
-                                            PlaceholderText="#202020"
-                                            Text="{x:Bind ViewModel.TintColor, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                                    </StackPanel>
-
-                                    <StackPanel Grid.Column="1" Spacing="6">
-                                        <Grid>
-                                            <TextBlock Text="Opacidade da tinta (TintOpacity)" />
-                                            <TextBlock
-                                                HorizontalAlignment="Right"
-                                                Text="{x:Bind ViewModel.TintOpacityText, Mode=OneWay}"
-                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                        </Grid>
-                                        <Slider
-                                            Minimum="0"
-                                            Maximum="1"
-                                            StepFrequency="0.05"
-                                            Value="{x:Bind ViewModel.TintOpacity, Mode=TwoWay}" />
-                                    </StackPanel>
-                                </Grid>
-
-                                <TextBlock
-                                    Text="Clear usa um pincel transparente; Blur aplica AcrylicBrush com BackgroundSource::Backdrop sem tinta; Acrylic aplica AcrylicBrush com a cor e a opacidade acima. Default restaura a aparência original do Windows."
-                                    TextWrapping="Wrap"
-                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                    Style="{StaticResource CaptionTextBlockStyle}" />
-                            </StackPanel>
-                        </Border>
-
-                        <Grid ColumnSpacing="12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-
-                            <Button
-                                Content="Aplicar"
-                                Style="{StaticResource AccentButtonStyle}"
-                                Command="{x:Bind ViewModel.ApplyCommand}" />
-                            <Button
-                                Grid.Column="1"
-                                Content="Restaurar taskbar"
-                                Command="{x:Bind ViewModel.RestoreCommand}" />
-                            <TextBlock
-                                Grid.Column="2"
-                                VerticalAlignment="Center"
-                                Text="As alterações são aplicadas na hora e salvas em %LOCALAPPDATA%\PrismBar\settings.json."
-                                TextWrapping="Wrap"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Style="{StaticResource CaptionTextBlockStyle}" />
-                        </Grid>
-                    </StackPanel>
-                    </ContentControl>
-                </StackPanel>
-            </Grid>
-        </ScrollViewer>
-    </Grid>
+        <Frame
+          x:Name="ContentFrame"
+          Grid.Row="1"
+          Background="Transparent" />
+      </Grid>
+    </NavigationView>
+  </Grid>
 </Window>

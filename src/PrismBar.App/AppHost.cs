@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Controls;
 using PrismBar.App.Services;
 using PrismBar.App.Tray;
 using PrismBar.App.ViewModels;
+using PrismBar.Contracts;
 
 namespace PrismBar.App;
 
@@ -29,11 +30,14 @@ internal sealed class AppHost : IDisposable
         var settings = load.Settings;
         string? startupNotice = load.Warning;
         var startupFailed = false;
+        EngineStatePayload? initialState = null;
+        string? engineError = null;
 
         try
         {
             _core.Initialize(_settingsService.SettingsPath);
             var state = _core.GetState();
+            initialState = state;
             if (!string.IsNullOrWhiteSpace(state.LastError))
             {
                 startupNotice = state.LastError;
@@ -41,11 +45,18 @@ internal sealed class AppHost : IDisposable
         }
         catch (Exception ex)
         {
-            startupNotice = $"Falha ao iniciar o motor nativo: {ex.Message}";
+            engineError = $"Falha ao iniciar o motor nativo: {ex.Message}";
+            startupNotice = engineError;
             startupFailed = true;
         }
 
-        _viewModel = new MainViewModel(_core, settings, startupNotice);
+        _viewModel = new MainViewModel(
+            _core,
+            settings,
+            startupNotice,
+            initialState,
+            engineError,
+            _settingsService.SettingsPath);
         _window = new MainWindow(_viewModel);
 
         try

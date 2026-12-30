@@ -50,7 +50,7 @@ Aplicativo moderno para personalizar a barra de tarefas do Windows com um único
 
 1. No início, o App carrega/cria `%LOCALAPPDATA%\PrismBar\settings.json` e inicializa o Core via C ABI.
 2. O Core carrega o arquivo, valida contra o contrato e aplica o modo inicial (quando `behavior.applyOnStartup` é `true`).
-3. O usuário altera o modo, a cor da tinta ou a opacidade na janela de configurações e clica em **Aplicar**.
+3. O usuário altera o modo, a cor da tinta, a opacidade ou o comportamento nas páginas **Aparência** (com pré-visualização ao vivo) e **Comportamento** e clica em **Aplicar alterações**.
 4. O App envia o comando `applySettings` pelo `CoreClient`; o Core valida, restaura o modo anterior, aplica o novo modo de forma transacional, persiste o arquivo atomicamente e emite eventos `stateChanged`/`error`.
 5. Ao sair pela bandeja, pelo fechamento do processo ou por exceção não tratada, o App chama `prism_core_restore_and_shutdown`; o destruidor do Core também restaura a taskbar como segunda camada de garantia. Se o Explorer reiniciar, o App recebe `TaskbarCreated` e reaplica o modo ativo quando `followExplorerRestarts` está habilitado.
 
@@ -83,10 +83,11 @@ Aplicativo moderno para personalizar a barra de tarefas do Windows com um único
 │   └── package.ps1
 ├── src/
 │   ├── PrismBar.App/
-│   │   ├── Assets/PrismBar.ico
+│   │   ├── Assets/{PrismBar.ico,PrismBar.png}
 │   │   ├── Services/{CoreClient,SettingsService,StartupDiagnostics}.cs
 │   │   ├── Tray/TrayIcon.cs
-│   │   ├── ViewModels/MainViewModel.cs
+│   │   ├── ViewModels/{MainViewModel,ModeOption,TintPresetOption,MonitorScopeOption,ColorHex}.cs
+│   │   ├── Views/{AppearancePage,BehaviorPage,AboutPage}.xaml(.cs)
 │   │   ├── App.xaml(.cs), AppHost.cs, MainWindow.xaml(.cs), Program.cs
 │   │   ├── app.manifest
 │   │   └── PrismBar.App.csproj
@@ -167,7 +168,11 @@ O pacote portátil é gerado em `artifacts/PrismBar-0.1.0-win-x64.zip`, com `.sh
 ## Execução e configuração
 
 - O app abre a janela de configurações ao iniciar e permanece na bandeja do sistema; duplo clique no ícone abre as configurações, e o botão direito oferece **Abrir configurações**, **Restaurar taskbar** e **Sair**.
-- Fechar a janela apenas a esconde; o app continua na bandeja.
+- A janela segue o visual do Windows 11: backdrop Mica, barra de título personalizada com botão **Voltar** e ícone/título do PrismBar, e `NavigationView` à esquerda com as páginas **Aparência**, **Comportamento** e **Sobre**.
+- **Aparência:** pré-visualização ao vivo da barra de tarefas sobre um papel de parede simulado (atualizada em tempo real conforme modo, cor e opacidade), seleção visual dos modos **Default**, **Clear**, **Blur** e **Acrylic**, cor da tinta com `ColorPicker` em flyout e paleta rápida (**Vidro Escuro**, **Gelo**, **Prisma Roxo**, **Azul Meia-Noite**) e slider de **Opacidade e intensidade** com percentual exato.
+- **Comportamento:** toggles para **Aplicar ao iniciar** e **Seguir reinícios do Explorer**, indicação somente leitura de **Restaurar ao sair** (sempre ativo) e escopo de monitores (**Todos os monitores** ou **Somente o monitor principal**).
+- **Sobre:** versão, status do motor nativo (`PrismBar.Core.dll`/ABI) e da ponte XAML Diagnostics, modo ativo, link do repositório e caminho do `settings.json` com atalho para abrir a pasta.
+- As alterações são aplicadas explicitamente em **Aplicar alterações** (ou restauradas com **Restaurar taskbar**); mensagens de status aparecem em um `InfoBar` global. Fechar a janela apenas a esconde; o app continua na bandeja.
 - Configuração persistida: `%LOCALAPPDATA%\PrismBar\settings.json`.
 - Exceções não tratadas na inicialização ou em callbacks do app são registradas em `%LOCALAPPDATA%\PrismBar\startup-crash.log` para diagnóstico.
 - O Core é o único escritor do `settings.json` em tempo de execução; a escrita é atômica (`settings.json.tmp` → `FlushFileBuffers` → `MoveFileExW`).
@@ -215,7 +220,7 @@ Já funcional:
 - Helper TAP real com XAML Diagnostics, descoberta resiliente de `BackgroundFill`/`BackgroundStroke`, `SolidColorBrush` transparente e `AcrylicBrush` (`BackgroundSource::Backdrop`), além do bloqueio temporário de `SetWindowCompositionAttribute`.
 - Reaplicação automática após reinício do Explorer via `TaskbarCreated` quando `behavior.followExplorerRestarts` está ativo.
 - IPC em memória tipado (`prismbar.ipc/1`), C ABI estável (`PrismBar.Core.dll`) e eventos `stateChanged`/`error`.
-- Shell WinUI 3 com ícone de bandeja Win32 nativo, janela de configurações com modo, cor da tinta e opacidade, e recuperação de `settings.json` inválido.
+- Shell WinUI 3 com ícone de bandeja Win32 nativo e janela de configurações no estilo do Windows 11 (Mica, `NavigationView`, cards `SettingsCard` do CommunityToolkit, pré-visualização ao vivo, `ColorPicker`, paleta rápida, opacidade com percentual, comportamento/escopo de monitores e diagnóstico do motor), além da recuperação de `settings.json` inválido.
 - Testes nativos e .NET, scripts de build/empacotamento e CI.
 
 Limitações conhecidas:

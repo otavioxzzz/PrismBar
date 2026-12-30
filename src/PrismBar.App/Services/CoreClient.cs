@@ -27,7 +27,7 @@ public sealed class CoreOperationException : Exception
 public sealed class CoreClient : IDisposable
 {
     private const string LibraryName = "PrismBar.Core";
-    private const int ExpectedAbiVersion = 1;
+    public const int SupportedAbiVersion = 1;
 
     private readonly object _gate = new();
     private readonly NativeEventCallback _eventCallback;
@@ -60,10 +60,10 @@ public sealed class CoreClient : IDisposable
             }
 
             var abiVersion = prism_core_abi_version();
-            if (abiVersion != ExpectedAbiVersion)
+            if (abiVersion != SupportedAbiVersion)
             {
                 throw new InvalidOperationException(
-                    $"Unsupported PrismBar.Core ABI version {abiVersion}; expected {ExpectedAbiVersion}.");
+                    $"Unsupported PrismBar.Core ABI version {abiVersion}; expected {SupportedAbiVersion}.");
             }
 
             _handle = prism_core_create(settingsPath);

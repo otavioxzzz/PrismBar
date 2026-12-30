@@ -5,6 +5,7 @@
     <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
     <RootNamespace>PrismBar.App</RootNamespace>
     <AssemblyName>PrismBar.App</AssemblyName>
+    <Version>0.1.0</Version>
     <UseWinUI>true</UseWinUI>
     <!-- Required for WinUI single-project publish tooling: builds and publishes PrismBar.App.pri
          (and the XAML resources needed by Application.LoadComponent). The app remains unpackaged
@@ -27,6 +28,7 @@
 
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" />
     <PackageReference Include="Microsoft.WindowsAppSDK" />
   </ItemGroup>
@@ -37,5 +39,6 @@
 
   <ItemGroup>
     <Content Include="Assets\PrismBar.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\PrismBar.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

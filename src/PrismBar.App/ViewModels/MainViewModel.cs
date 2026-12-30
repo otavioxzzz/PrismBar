@@ -1,38 +1,110 @@
-using System.Globalization;
+using System.Reflection;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using PrismBar.App.Services;
 using PrismBar.Contracts;
+using Windows.Foundation;
+using Windows.UI;
 
 namespace PrismBar.App.ViewModels;
 
-public sealed record ModeOption(string Id, string DisplayName, string Description);
-
 public sealed partial class MainViewModel : ObservableObject
 {
+    private const string DefaultTintColor = "#202020";
+
     private readonly CoreClient _core;
     private readonly DispatcherQueue _dispatcher;
     private PrismSettings _currentSettings;
+    private bool _syncingColor;
+    private bool _syncingOpacity;
+    private int _engineAbiVersion = CoreClient.SupportedAbiVersion;
 
-    public IReadOnlyList<ModeOption> Modes { get; } =
+    public MainViewModel(
+        CoreClient core,
+        PrismSettings initialSettings,
+        string? startupNotice,
+        EngineStatePayload? initialState = null,
+        string? engineError = null,
+        string? settingsPath = null)
+    {
+        _core = core ?? throw new ArgumentNullException(nameof(core));
+        ArgumentNullException.ThrowIfNull(initialSettings);
+        _dispatcher = DispatcherQueue.GetForCurrentThread()
+            ?? throw new InvalidOperationException("MainViewModel must be created on the UI thread.");
+        _currentSettings = initialSettings;
+
+        SettingsFilePath = settingsPath ?? Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "PrismBar",
+            "settings.json");
+        VersionText = BuildVersionText();
+
+        Modes = CreateModes();
+        TintPresets = CreateTintPresets();
+
+        ApplySettingsToForm(initialSettings);
+        _core.EventReceived += OnCoreEvent;
+
+        if (initialState is not null)
+        {
+            UpdateStateDiagnostics(initialState);
+        }
+        else
+        {
+            SetEngineUnavailable(engineError);
+        }
+
+        if (!string.IsNullOrWhiteSpace(startupNotice))
+        {
+            ShowStatus(startupNotice, InfoBarSeverity.Warning);
+        }
+    }
+
+    public IReadOnlyList<ModeOption> Modes { get; }
+
+    public IReadOnlyList<TintPresetOption> TintPresets { get; }
+
+    public IReadOnlyList<MonitorScopeOption> MonitorScopeOptions { get; } =
     [
-        new(PrismModeIds.Default, "Default", "Restaura a aparência original da barra de tarefas."),
-        new(PrismModeIds.Clear, "Clear", "Aplica um pincel transparente no fundo da barra de tarefas."),
-        new(PrismModeIds.Blur, "Blur", "Aplica AcrylicBrush com BackgroundSource::Backdrop para desfocar, sem tinta."),
-        new(PrismModeIds.Acrylic, "Acrylic", "Aplica AcrylicBrush com BackgroundSource::Backdrop e a tinta configurável."),
+        new(MonitorScopes.All, "Todos os monitores"),
+        new(MonitorScopes.Primary, "Somente o monitor principal"),
     ];
+
+    public string SettingsFilePath { get; }
+
+    public string VersionText { get; }
 
     [ObservableProperty]
     private string _selectedMode = PrismModeIds.Default;
 
     [ObservableProperty]
-    private string _tintColor = "#202020";
+    private string _tintColor = DefaultTintColor;
+
+    [ObservableProperty]
+    private Color _tintColorValue = ColorHex.FromArgb(255, 0x20, 0x20, 0x20);
+
+    [ObservableProperty]
+    private Brush _tintColorSwatchBrush = new SolidColorBrush(ColorHex.FromArgb(255, 0x20, 0x20, 0x20));
 
     [ObservableProperty]
     private double _tintOpacity = 0.65;
+
+    [ObservableProperty]
+    private double _tintOpacityPercent = 65;
+
+    [ObservableProperty]
+    private bool _applyOnStartup = true;
+
+    [ObservableProperty]
+    private bool _followExplorerRestarts = true;
+
+    [ObservableProperty]
+    private string _selectedMonitorScope = MonitorScopes.All;
 
     [ObservableProperty]
     private string _statusMessage = string.Empty;
@@ -46,40 +118,144 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private bool _isBusy;
 
-    public MainViewModel(CoreClient core, PrismSettings initialSettings, string? startupNotice)
-    {
-        _core = core ?? throw new ArgumentNullException(nameof(core));
-        ArgumentNullException.ThrowIfNull(initialSettings);
-        _dispatcher = DispatcherQueue.GetForCurrentThread()
-            ?? throw new InvalidOperationException("MainViewModel must be created on the UI thread.");
-        _currentSettings = initialSettings;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EngineAvailableVisibility))]
+    [NotifyPropertyChangedFor(nameof(EngineUnavailableVisibility))]
+    private bool _engineAvailable;
 
-        ApplySettingsToForm(initialSettings);
-        _core.EventReceived += OnCoreEvent;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(XamlBridgeAvailableVisibility))]
+    [NotifyPropertyChangedFor(nameof(XamlBridgeFallbackVisibility))]
+    private bool _xamlBridgeAvailable;
 
-        if (!string.IsNullOrWhiteSpace(startupNotice))
-        {
-            ShowStatus(startupNotice, InfoBarSeverity.Warning);
-        }
-        else
-        {
-            ShowStatus("PrismBar está em execução na bandeja do sistema.", InfoBarSeverity.Informational);
-        }
-    }
+    [ObservableProperty]
+    private string _engineStatusDetail = "Verificando o motor nativo...";
+
+    [ObservableProperty]
+    private string _xamlBridgeStatusDetail = "Verificando a ponte XAML Diagnostics...";
+
+    [ObservableProperty]
+    private string _activeModeText = "—";
+
+    public Visibility EngineAvailableVisibility => EngineAvailable ? Visibility.Visible : Visibility.Collapsed;
+
+    public Visibility EngineUnavailableVisibility => EngineAvailable ? Visibility.Collapsed : Visibility.Visible;
+
+    public Visibility XamlBridgeAvailableVisibility => XamlBridgeAvailable ? Visibility.Visible : Visibility.Collapsed;
+
+    public Visibility XamlBridgeFallbackVisibility => XamlBridgeAvailable ? Visibility.Collapsed : Visibility.Visible;
 
     public string SelectedModeDescription =>
         Modes.FirstOrDefault(mode => string.Equals(mode.Id, SelectedMode, StringComparison.Ordinal))?.Description
         ?? string.Empty;
 
-    public string TintOpacityText => TintOpacity.ToString("0.00", CultureInfo.InvariantCulture);
+    public string TintOpacityText => $"{Math.Round(TintOpacityPercent, MidpointRounding.AwayFromZero):0}%";
+
+    public string PreviewSummary => $"{DisplayNameFor(SelectedMode)} · {TintColor} · {Math.Round(TintOpacityPercent, MidpointRounding.AwayFromZero):0}%";
 
     public bool IsNotBusy => !IsBusy;
 
     public void ShowNotice(string message, InfoBarSeverity severity) => ShowStatus(message, severity);
 
-    partial void OnSelectedModeChanged(string value) => OnPropertyChanged(nameof(SelectedModeDescription));
+    partial void OnSelectedModeChanged(string value)
+    {
+        SyncModeSelections();
+        OnPropertyChanged(nameof(SelectedModeDescription));
+        OnPropertyChanged(nameof(PreviewSummary));
+    }
 
-    partial void OnTintOpacityChanged(double value) => OnPropertyChanged(nameof(TintOpacityText));
+    partial void OnTintColorChanged(string value)
+    {
+        if (_syncingColor)
+        {
+            return;
+        }
+
+        var normalized = ColorHex.Normalize(value);
+        if (normalized is null || !ColorHex.TryParse(normalized, out var color))
+        {
+            return;
+        }
+
+        _syncingColor = true;
+        try
+        {
+            if (!string.Equals(TintColor, normalized, StringComparison.Ordinal))
+            {
+                TintColor = normalized;
+            }
+            if (!TintColorValue.Equals(color))
+            {
+                TintColorValue = color;
+            }
+            TintColorSwatchBrush = new SolidColorBrush(color);
+        }
+        finally
+        {
+            _syncingColor = false;
+        }
+
+        UpdateTintPresetSelection();
+        OnPropertyChanged(nameof(PreviewSummary));
+    }
+
+    partial void OnTintColorValueChanged(Color value)
+    {
+        if (_syncingColor)
+        {
+            return;
+        }
+
+        var hex = ColorHex.ToHex(value);
+        _syncingColor = true;
+        try
+        {
+            if (!string.Equals(TintColor, hex, StringComparison.Ordinal))
+            {
+                TintColor = hex;
+            }
+            TintColorSwatchBrush = new SolidColorBrush(value);
+        }
+        finally
+        {
+            _syncingColor = false;
+        }
+
+        UpdateTintPresetSelection();
+        OnPropertyChanged(nameof(PreviewSummary));
+    }
+
+    partial void OnTintOpacityPercentChanged(double value)
+    {
+        if (_syncingOpacity)
+        {
+            return;
+        }
+
+        var opacity = Math.Round(Math.Clamp(value, 0.0, 100.0) / 100.0, 2, MidpointRounding.AwayFromZero);
+        if (Math.Abs(TintOpacity - opacity) > 0.0001)
+        {
+            TintOpacity = opacity;
+        }
+        OnPropertyChanged(nameof(TintOpacityText));
+        OnPropertyChanged(nameof(PreviewSummary));
+    }
+
+    partial void OnTintOpacityChanged(double value)
+    {
+        if (_syncingOpacity)
+        {
+            return;
+        }
+
+        var percent = Math.Round(Math.Clamp(value, 0.0, 1.0) * 100.0, MidpointRounding.AwayFromZero);
+        if (Math.Abs(TintOpacityPercent - percent) > 0.001)
+        {
+            TintOpacityPercent = percent;
+        }
+        OnPropertyChanged(nameof(TintOpacityText));
+        OnPropertyChanged(nameof(PreviewSummary));
+    }
 
     partial void OnIsBusyChanged(bool value)
     {
@@ -108,6 +284,7 @@ public sealed partial class MainViewModel : ObservableObject
 
             var state = await Task.Run(() => _core.ApplySettings(settings));
             _currentSettings = settings;
+            UpdateStateDiagnostics(state);
             if (!string.IsNullOrWhiteSpace(state.LastError))
             {
                 ShowStatus($"Modo aplicado com avisos: {state.LastError}", InfoBarSeverity.Warning);
@@ -147,12 +324,14 @@ public sealed partial class MainViewModel : ObservableObject
                 string.Equals(state.ActiveMode, PrismModeIds.Default, StringComparison.Ordinal) ||
                 !_currentSettings.Behavior.FollowExplorerRestarts)
             {
+                UpdateStateDiagnostics(state);
                 return;
             }
 
             var settings = _currentSettings with { ActiveMode = state.ActiveMode };
             var applied = await Task.Run(() => _core.ApplySettings(settings));
             _currentSettings = settings;
+            UpdateStateDiagnostics(applied);
             if (!string.IsNullOrWhiteSpace(applied.LastError))
             {
                 ShowStatus($"Modo reaplicado com avisos: {applied.LastError}", InfoBarSeverity.Warning);
@@ -181,6 +360,7 @@ public sealed partial class MainViewModel : ObservableObject
         try
         {
             var state = await Task.Run(() => _core.Restore());
+            UpdateStateDiagnostics(state);
             ShowStatus(
                 state.Applied ? "A barra de tarefas foi restaurada." : "A barra de tarefas está no padrão do Windows.",
                 InfoBarSeverity.Success);
@@ -195,6 +375,33 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    [RelayCommand]
+    private async Task RefreshDiagnosticsAsync()
+    {
+        try
+        {
+            var (ping, state) = await Task.Run(() =>
+            {
+                var pingPayload = _core.Ping();
+                var statePayload = _core.GetState();
+                return (pingPayload, statePayload);
+            });
+
+            _engineAbiVersion = ping.AbiVersion;
+            if (!ping.Pong)
+            {
+                SetEngineUnavailable("O motor nativo não respondeu ao comando de verificação.");
+                return;
+            }
+
+            UpdateStateDiagnostics(state);
+        }
+        catch (Exception ex)
+        {
+            SetEngineUnavailable($"Não foi possível consultar o motor nativo: {ex.Message}");
+        }
+    }
+
     private PrismSettings BuildSettings()
     {
         return _currentSettings with
@@ -202,22 +409,215 @@ public sealed partial class MainViewModel : ObservableObject
             ActiveMode = SelectedMode,
             Taskbar = _currentSettings.Taskbar with
             {
-                TintColor = TintColor.Trim(),
-                TintOpacity = Math.Round(TintOpacity, 3),
+                MonitorScope = SelectedMonitorScope,
+                TintColor = ColorHex.Normalize(TintColor) ?? TintColor.Trim(),
+                TintOpacity = Math.Round(Math.Clamp(TintOpacity, 0.0, 1.0), 3),
             },
-            Behavior = _currentSettings.Behavior with { RestoreOnExit = true },
+            Behavior = _currentSettings.Behavior with
+            {
+                ApplyOnStartup = ApplyOnStartup,
+                FollowExplorerRestarts = FollowExplorerRestarts,
+                RestoreOnExit = true,
+            },
         };
     }
 
     private void ApplySettingsToForm(PrismSettings settings)
     {
-        SelectedMode = PrismModeIds.All.Contains(settings.ActiveMode, StringComparer.Ordinal)
+        var mode = PrismModeIds.All.Contains(settings.ActiveMode, StringComparer.Ordinal)
             ? settings.ActiveMode
             : PrismModeIds.Default;
-        TintColor = settings.Taskbar.TintColor;
-        TintOpacity = Math.Clamp(settings.Taskbar.TintOpacity, 0.0, 1.0);
+        SelectedMode = mode;
+        SyncModeSelections();
+
+        SetFormColor(ColorHex.Normalize(settings.Taskbar.TintColor) ?? DefaultTintColor);
+        SetFormOpacity(settings.Taskbar.TintOpacity);
+
+        ApplyOnStartup = settings.Behavior.ApplyOnStartup;
+        FollowExplorerRestarts = settings.Behavior.FollowExplorerRestarts;
+        SelectedMonitorScope = MonitorScopes.AllValues.Contains(settings.Taskbar.MonitorScope, StringComparer.Ordinal)
+            ? settings.Taskbar.MonitorScope
+            : MonitorScopes.All;
+
         OnPropertyChanged(nameof(SelectedModeDescription));
+        OnPropertyChanged(nameof(PreviewSummary));
+    }
+
+    private void SetFormColor(string hex)
+    {
+        var normalized = ColorHex.Normalize(hex);
+        if (normalized is null || !ColorHex.TryParse(normalized, out var color))
+        {
+            return;
+        }
+
+        _syncingColor = true;
+        try
+        {
+            TintColor = normalized;
+            TintColorValue = color;
+            TintColorSwatchBrush = new SolidColorBrush(color);
+        }
+        finally
+        {
+            _syncingColor = false;
+        }
+
+        UpdateTintPresetSelection();
+        OnPropertyChanged(nameof(PreviewSummary));
+    }
+
+    private void SetFormOpacity(double opacity)
+    {
+        var clamped = Math.Clamp(opacity, 0.0, 1.0);
+        _syncingOpacity = true;
+        try
+        {
+            TintOpacity = clamped;
+            TintOpacityPercent = Math.Round(clamped * 100.0, MidpointRounding.AwayFromZero);
+        }
+        finally
+        {
+            _syncingOpacity = false;
+        }
+
         OnPropertyChanged(nameof(TintOpacityText));
+        OnPropertyChanged(nameof(PreviewSummary));
+    }
+
+    private void SyncModeSelections()
+    {
+        foreach (var mode in Modes)
+        {
+            mode.IsSelected = string.Equals(mode.Id, SelectedMode, StringComparison.Ordinal);
+        }
+    }
+
+    private void UpdateTintPresetSelection()
+    {
+        foreach (var preset in TintPresets)
+        {
+            preset.IsSelected = string.Equals(preset.Hex, TintColor, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    private void SelectMode(string id) => SelectedMode = id;
+
+    private void SelectTintPreset(string hex) => SetFormColor(hex);
+
+    private ModeOption[] CreateModes()
+    {
+        var wallpaper = CreateModePreviewWallpaper();
+        return
+        [
+            new ModeOption(
+                PrismModeIds.Default,
+                "Default",
+                "Restaura a aparência original da barra de tarefas do Windows.",
+                wallpaper,
+                new SolidColorBrush(ColorHex.FromArgb(0xCC, 0x20, 0x20, 0x20)),
+                SelectMode),
+            new ModeOption(
+                PrismModeIds.Clear,
+                "Clear",
+                "Deixa o fundo da barra de tarefas totalmente transparente.",
+                wallpaper,
+                new SolidColorBrush(ColorHex.FromArgb(0x00, 0xFF, 0xFF, 0xFF)),
+                SelectMode),
+            new ModeOption(
+                PrismModeIds.Blur,
+                "Blur",
+                "Desfoca o papel de parede atrás da barra de tarefas, sem tinta.",
+                wallpaper,
+                new SolidColorBrush(ColorHex.FromArgb(0x73, 0xFF, 0xFF, 0xFF)),
+                SelectMode),
+            new ModeOption(
+                PrismModeIds.Acrylic,
+                "Acrylic",
+                "Vidro acrílico com a cor da tinta e a opacidade escolhidas.",
+                wallpaper,
+                new SolidColorBrush(ColorHex.FromArgb(0xC0, 0x6C, 0x4C, 0xE0)),
+                SelectMode),
+        ];
+    }
+
+    private List<TintPresetOption> CreateTintPresets()
+    {
+        var presets = new (string Name, string Hex)[]
+        {
+            ("Vidro Escuro", "#202020"),
+            ("Gelo", "#E8EEF5"),
+            ("Prisma Roxo", "#6C4CE0"),
+            ("Azul Meia-Noite", "#163A66"),
+        };
+
+        var options = new List<TintPresetOption>(presets.Length);
+        foreach (var (name, hex) in presets)
+        {
+            _ = ColorHex.TryParse(hex, out var color);
+            options.Add(new TintPresetOption(name, hex, new SolidColorBrush(color), SelectTintPreset));
+        }
+        return options;
+    }
+
+    private static LinearGradientBrush CreateModePreviewWallpaper()
+    {
+        var brush = new LinearGradientBrush
+        {
+            StartPoint = new Point(0, 0),
+            EndPoint = new Point(1, 1),
+        };
+        brush.GradientStops.Add(new GradientStop
+        {
+            Color = ColorHex.FromArgb(255, 0x1B, 0x3A, 0x6B),
+            Offset = 0.0,
+        });
+        brush.GradientStops.Add(new GradientStop
+        {
+            Color = ColorHex.FromArgb(255, 0x5B, 0x3E, 0xA6),
+            Offset = 0.55,
+        });
+        brush.GradientStops.Add(new GradientStop
+        {
+            Color = ColorHex.FromArgb(255, 0xC9, 0x5F, 0xA6),
+            Offset = 1.0,
+        });
+        return brush;
+    }
+
+    private static string BuildVersionText()
+    {
+        var assembly = typeof(MainViewModel).Assembly;
+        var informational = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        var version = informational?.Split('+')[0];
+        if (string.IsNullOrWhiteSpace(version))
+        {
+            version = assembly.GetName().Version?.ToString(3) ?? "1.0.0";
+        }
+        return $"Versão {version}";
+    }
+
+    private void UpdateStateDiagnostics(EngineStatePayload state)
+    {
+        EngineAvailable = true;
+        XamlBridgeAvailable = state.XamlAvailable;
+        var isDefault = string.Equals(state.ActiveMode, PrismModeIds.Default, StringComparison.Ordinal);
+        ActiveModeText = state.Applied && !isDefault ? DisplayNameFor(state.ActiveMode) : "Padrão do Windows";
+        EngineStatusDetail = $"PrismBar.Core.dll em execução no processo do aplicativo · ABI {_engineAbiVersion}.";
+        XamlBridgeStatusDetail = state.XamlAvailable
+            ? "XAML Diagnostics conectado à barra de tarefas do Explorer."
+            : "XAML Diagnostics indisponível; os modos usam o caminho de compatibilidade DWM/User32.";
+    }
+
+    private void SetEngineUnavailable(string? error)
+    {
+        EngineAvailable = false;
+        XamlBridgeAvailable = false;
+        ActiveModeText = "Indisponível";
+        EngineStatusDetail = string.IsNullOrWhiteSpace(error)
+            ? "O motor nativo PrismBar.Core não está disponível."
+            : error;
+        XamlBridgeStatusDetail = "Não foi possível consultar a ponte XAML Diagnostics.";
     }
 
     private void OnCoreEvent(IpcEnvelope envelope)
@@ -246,6 +646,7 @@ public sealed partial class MainViewModel : ObservableObject
 
             _ = _dispatcher.TryEnqueue(() =>
             {
+                UpdateStateDiagnostics(state);
                 if (IsBusy)
                 {
                     return;
