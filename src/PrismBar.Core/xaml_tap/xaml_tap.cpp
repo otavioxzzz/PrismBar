@@ -6,13 +6,17 @@
 // applies transparent SolidColorBrush (Clear), proportional AcrylicBrush
 // recipes with BackgroundSource::Backdrop that scale from zero (Blur =
 // progressive colored matte with no stroke, Acrylic = crystalline glass with a
-// 1px illuminated top stroke), and temporarily blocks Explorer's own
-// SetWindowCompositionAttribute calls while an effect is active.
+// 1px illuminated top stroke), renders the iOS 26 inspired Liquid Glass
+// capsule for liquid-glass-light/liquid-glass-dark (floating rounded capsule
+// with a diagonal specular Stroke animated over 150 ms ease-out), and
+// temporarily blocks Explorer's own SetWindowCompositionAttribute calls while
+// an effect is active.
 //
 // Design notes are based on the public XAML Diagnostics TAP pattern (notably
 // TranslucentTB and ClearBar, MIT). Every WinRT/XAML entry point is guarded with
 // try/catch; nothing may throw into explorer.exe.
 
+#include "liquid_glass_renderer.h"
 #include "xaml_tap_protocol.h"
 
 #include <Windows.h>
@@ -61,6 +65,7 @@ constexpr wchar_t kLogFileName[] = L"PrismBar.XamlTap.log";
 
 constexpr DWORD kAccentPolicyAttribute = 19;
 constexpr UINT kMsgProcessTreeEvents = WM_APP + 0x57;
+constexpr UINT kMsgRefreshCapsule = WM_APP + 0x58;
 
 struct WindowCompositionAttributeData {
     int Attribute{};
@@ -368,6 +373,9 @@ public:
                 return S_OK;
             }
             const bool added = mutationType == Add;
+            if (glassActive_.load(std::memory_order_acquire)) {
+                request_capsule_refresh();
+            }
             bool stroke = false;
             if (added) {
                 if (element.Name == nullptr) {
@@ -510,7 +518,8 @@ private:
             case tap::kMsgSetStyle: {
                 const auto mode = static_cast<tap::FillMode>(wParam);
                 if (mode != tap::FillMode::Default && mode != tap::FillMode::Clear &&
-                    mode != tap::FillMode::Blur && mode != tap::FillMode::Acrylic) {
+                    mode != tap::FillMode::Blur && mode != tap::FillMode::Acrylic &&
+                    !tap::IsLiquidGlassMode(mode)) {
                     return 0;
                 }
                 std::uint32_t rgb = 0;
@@ -522,6 +531,30 @@ private:
             case tap::kMsgRestore:
                 restore_internal();
                 return static_cast<LRESULT>(make_reply());
+            case kMsgRefreshCapsule: {
+                capsuleRefreshPending_.store(false, std::memory_order_release);
+                if (tap::IsLiquidGlassMode(mode_)) {
+                    tap::CapsuleLayout layout{};
+                    std::size_t buttons = 0;
+                    if (glass_.refresh_layout(controlWindow_.load(std::memory_order_acquire),
+                                              true,
+                                              layout,
+                                              buttons)) {
+                        log_.write(L"Liquid glass capsule refreshed: buttons=%zu width=%.1f radius=%.1f.",
+                                   buttons,
+                                   layout.width,
+                                   layout.radius);
+                    }
+                }
+                return 0;
+            }
+            case WM_TIMER: {
+                if (wParam == tap::kLiquidGlassAnimationTimerId) {
+                    (void)glass_.tick_animation();
+                    return 0;
+                }
+                return DefWindowProcW(window, message, wParam, lParam);
+            }
             case kMsgProcessTreeEvents: {
                 std::vector<PendingTreeEvent> events;
                 {
@@ -560,6 +593,7 @@ private:
                 return 0;
             }
             case WM_DESTROY:
+                glass_.restore_all();
                 if (window == controlWindow_.load(std::memory_order_acquire)) {
                     controlWindow_.store(nullptr, std::memory_order_release);
                 }
@@ -589,6 +623,7 @@ private:
                    targets_.size(),
                    tap_started_ ? 1 : 0);
         mode_ = mode;
+        glassActive_.store(tap::IsLiquidGlassMode(mode), std::memory_order_release);
         tintRgb_ = rgb;
         tintOpacity_ = opacity;
         if (!tap_started_) {
@@ -603,6 +638,8 @@ private:
 
     void restore_internal() noexcept {
         log_.write(L"Restore targets=%zu.", targets_.size());
+        glassActive_.store(false, std::memory_order_release);
+        capsuleRefreshPending_.store(false, std::memory_order_release);
         mode_ = tap::FillMode::Default;
         tintRgb_ = 0;
         tintOpacity_ = 0.0;
@@ -611,8 +648,44 @@ private:
     }
 
     void apply_all() noexcept {
-        for (Target& target : targets_) {
-            apply_one(target);
+        try {
+            if (!tap::IsLiquidGlassMode(mode_)) {
+                glass_.restore_all();
+            }
+            for (Target& target : targets_) {
+                apply_one(target);
+            }
+            if (tap::IsLiquidGlassMode(mode_)) {
+                tap::CapsuleLayout layout{};
+                std::size_t buttons = 0;
+                if (glass_.refresh_layout(controlWindow_.load(std::memory_order_acquire),
+                                          true,
+                                          layout,
+                                          buttons)) {
+                    log_.write(L"Liquid glass capsule applied: buttons=%zu width=%.1f radius=%.1f.",
+                               buttons,
+                               layout.width,
+                               layout.radius);
+                } else {
+                    log_.write(L"Liquid glass capsule geometry pending: no visible TaskListButton measured.");
+                }
+            }
+        } catch (...) {
+            log_.write(L"apply_all threw unexpectedly.");
+        }
+    }
+
+    void request_capsule_refresh() noexcept {
+        try {
+            if (capsuleRefreshPending_.exchange(true, std::memory_order_acq_rel)) {
+                return;
+            }
+            const HWND controlWindow = controlWindow_.load(std::memory_order_acquire);
+            if (controlWindow == nullptr ||
+                PostMessageW(controlWindow, kMsgRefreshCapsule, 0, 0) == FALSE) {
+                capsuleRefreshPending_.store(false, std::memory_order_release);
+            }
+        } catch (...) {
         }
     }
 
@@ -639,6 +712,11 @@ private:
             if (!target.hasSaved) {
                 target.saved = shape.ReadLocalValue(wuxs::Shape::FillProperty());
                 target.hasSaved = true;
+            }
+
+            if (tap::IsLiquidGlassMode(mode_)) {
+                glass_.apply_shape(shape, target.stroke, mode_, tintOpacity_);
+                return;
             }
 
             const bool acrylicFill = !target.stroke &&
@@ -747,6 +825,9 @@ private:
                        stroke ? L"BackgroundStroke" : L"BackgroundFill",
                        targets_.size());
             apply_one(targets_.back());
+            if (glassActive_.load(std::memory_order_acquire)) {
+                request_capsule_refresh();
+            }
         } catch (const winrt::hresult_error& error) {
             log_.write(L"on_element_added HRESULT 0x%08X", static_cast<unsigned>(error.code().value));
         } catch (...) {
@@ -762,6 +843,7 @@ private:
                 }
                 if (const wuxs::Shape shape = it->shape.get()) {
                     shape.UnregisterPropertyChangedCallback(wuxs::Shape::FillProperty(), it->fillToken);
+                    glass_.forget_shape(shape);
                 }
                 targets_.erase(it);
                 return;
@@ -1048,6 +1130,9 @@ private:
     tap::FillMode mode_{tap::FillMode::Default};
     std::uint32_t tintRgb_{0};
     double tintOpacity_{0.0};
+    tap::LiquidGlassRenderer glass_;
+    std::atomic<bool> glassActive_{false};
+    std::atomic<bool> capsuleRefreshPending_{false};
 
     std::mutex queueMutex_;
     std::vector<PendingTreeEvent> pendingEvents_;

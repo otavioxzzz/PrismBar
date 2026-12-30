@@ -107,6 +107,43 @@ public sealed class JsonSchemaTests
     }
 
     [Fact]
+    public void ModesCatalogDescribesLiquidGlassVariants()
+    {
+        var catalogPath = SchemaPath("modes.json");
+        var catalog = JsonNode.Parse(File.ReadAllText(catalogPath))!.AsObject();
+        var modes = catalog["modes"]!.AsArray();
+
+        var light = modes.Single(mode => mode!["id"]!.GetValue<string>() == PrismModeIds.LiquidGlassLight)!;
+        var dark = modes.Single(mode => mode!["id"]!.GetValue<string>() == PrismModeIds.LiquidGlassDark)!;
+
+        Assert.Equal("Liquid Glass (Claro)", light["displayName"]!.GetValue<string>());
+        Assert.Equal("Liquid Glass (Escuro)", dark["displayName"]!.GetValue<string>());
+        Assert.True(light["usesXamlDiagnostics"]!.GetValue<bool>());
+        Assert.True(dark["usesXamlDiagnostics"]!.GetValue<bool>());
+        Assert.True(light["supportsTint"]!.GetValue<bool>());
+        Assert.True(dark["supportsTint"]!.GetValue<bool>());
+
+        var lightDescription = light["description"]!.GetValue<string>();
+        var darkDescription = dark["description"]!.GetValue<string>();
+        Assert.NotEqual(lightDescription, darkDescription);
+
+        foreach (var description in new[] { lightDescription, darkDescription })
+        {
+            Assert.Contains("BackgroundSource::Backdrop", description, StringComparison.Ordinal);
+            Assert.Contains("0% = desfoque puro", description, StringComparison.Ordinal);
+            Assert.Contains("RadiusX = RadiusY = Height / 2", description, StringComparison.Ordinal);
+            Assert.Contains("LinearGradientBrush diagonal no Stroke", description, StringComparison.Ordinal);
+            Assert.Contains("TaskListButton", description, StringComparison.Ordinal);
+            Assert.Contains("150ms ease-out", description, StringComparison.Ordinal);
+        }
+
+        Assert.Contains("TintOpacity 0.00 a 0.18", lightDescription, StringComparison.Ordinal);
+        Assert.Contains("TintLuminosityOpacity 0.00 a 0.90", lightDescription, StringComparison.Ordinal);
+        Assert.Contains("TintOpacity 0.00 a 0.32", darkDescription, StringComparison.Ordinal);
+        Assert.Contains("TintLuminosityOpacity 0.00 a 0.72", darkDescription, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void IpcSchemaAcceptsTypedCommandResponseAndEventEnvelopes()
     {
         var schema = LoadSchema("ipc.schema.json");

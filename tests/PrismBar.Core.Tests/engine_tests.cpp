@@ -1,10 +1,12 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 #include <vector>
 
 #include "test_support.h"
+#include "xaml_tap_protocol.h"
 
 namespace {
 
@@ -284,6 +286,118 @@ TEST_CASE("Engine restores the taskbar when destroyed", "[engine]") {
     REQUIRE_FALSE(surface.HasChanges());
     REQUIRE(surface.events.back() == "surface.restore");
     REQUIRE(xaml.events.back() == "xaml.restore");
+}
+
+TEST_CASE("Liquid Glass Light applies the floating DWM base and forwards the light XAML backdrop", "[engine][liquid-glass]") {
+    tests::EngineFixture fixture;
+    fixture.xaml.available = true;
+
+    const Status status = fixture.engine.Apply(tests::make_settings(L"liquid-glass-light", L"#112233", 0.5, 12.0));
+    REQUIRE(status.ok());
+
+    REQUIRE(fixture.surface.events == std::vector<std::string>{"surface.restore", "surface.floatingBase"});
+    REQUIRE(fixture.surface.floatingBaseCalls == 1);
+    REQUIRE(fixture.xaml.events == std::vector<std::string>{"xaml.restore", "xaml.apply"});
+    REQUIRE(fixture.xaml.applied.size() == 1);
+
+    const XamlTaskbarStyle& style = fixture.xaml.applied.front();
+    REQUIRE(style.backdrop == XamlBackdrop::LiquidGlassLight);
+    REQUIRE(style.tintRgb == xaml_tap::kLiquidGlassLightTintRgb);
+    REQUIRE(style.tintOpacity == 0.5);
+    REQUIRE(style.blurRadius == 12.0);
+
+    const EngineState state = fixture.engine.State();
+    REQUIRE(state.activeMode == L"liquid-glass-light");
+    REQUIRE(state.applied);
+    REQUIRE(fixture.surface.HasChanges());
+}
+
+TEST_CASE("Liquid Glass Dark applies the floating DWM base and forwards the dark XAML backdrop", "[engine][liquid-glass]") {
+    tests::EngineFixture fixture;
+    fixture.xaml.available = true;
+
+    const Status status = fixture.engine.Apply(tests::make_settings(L"liquid-glass-dark", L"#112233", 0.25, 8.0));
+    REQUIRE(status.ok());
+
+    REQUIRE(fixture.surface.events == std::vector<std::string>{"surface.restore", "surface.floatingBase"});
+    REQUIRE(fixture.xaml.applied.size() == 1);
+
+    const XamlTaskbarStyle& style = fixture.xaml.applied.front();
+    REQUIRE(style.backdrop == XamlBackdrop::LiquidGlassDark);
+    REQUIRE(style.tintRgb == xaml_tap::kLiquidGlassDarkTintRgb);
+    REQUIRE(style.tintOpacity == 0.25);
+    REQUIRE(style.blurRadius == 8.0);
+    REQUIRE(fixture.engine.State().activeMode == L"liquid-glass-dark");
+}
+
+TEST_CASE("Switching between Liquid Glass variants restores before applying", "[engine][liquid-glass]") {
+    tests::EngineFixture fixture;
+    fixture.xaml.available = true;
+
+    REQUIRE(fixture.engine.Apply(tests::make_settings(L"liquid-glass-light")).ok());
+    fixture.surface.events.clear();
+    fixture.xaml.events.clear();
+    fixture.xaml.applied.clear();
+
+    REQUIRE(fixture.engine.Apply(tests::make_settings(L"liquid-glass-dark")).ok());
+
+    REQUIRE(fixture.surface.events == std::vector<std::string>{"surface.restore", "surface.floatingBase"});
+    REQUIRE(fixture.xaml.events == std::vector<std::string>{"xaml.restore", "xaml.apply"});
+    REQUIRE(fixture.xaml.applied.size() == 1);
+    REQUIRE(fixture.xaml.applied.front().backdrop == XamlBackdrop::LiquidGlassDark);
+    REQUIRE(fixture.engine.State().activeMode == L"liquid-glass-dark");
+}
+
+TEST_CASE("Liquid Glass falls back to the DWM acrylic accent when XAML is unavailable", "[engine][liquid-glass]") {
+    tests::EngineFixture fixture;
+
+    const Status status = fixture.engine.Apply(tests::make_settings(L"liquid-glass-dark", L"#112233", 0.5, 12.0));
+    REQUIRE(status.ok());
+
+    REQUIRE(fixture.surface.events == std::vector<std::string>{"surface.restore", "surface.accent"});
+    REQUIRE(fixture.surface.lastAccentStyle == AccentStyle::AcrylicBlurBehind);
+    REQUIRE(fixture.surface.lastAccentRgb == xaml_tap::kLiquidGlassDarkTintRgb);
+    REQUIRE(std::abs(fixture.surface.lastAccentOpacity - (0.5 * xaml_tap::kLiquidGlassDarkTintOpacityScale)) <= 1e-9);
+    REQUIRE(fixture.surface.floatingBaseCalls == 0);
+    REQUIRE(fixture.xaml.applied.empty());
+    REQUIRE(contains_log(fixture.logs, L"Liquid Glass applied the DWM acrylic fallback"));
+}
+
+TEST_CASE("Liquid Glass restores the floating base and falls back when XAML apply fails", "[engine][liquid-glass]") {
+    tests::EngineFixture fixture;
+    fixture.xaml.available = true;
+    fixture.xaml.failApply = true;
+
+    const Status status = fixture.engine.Apply(tests::make_settings(L"liquid-glass-light", L"#112233", 0.5, 12.0));
+    REQUIRE(status.ok());
+
+    REQUIRE(fixture.surface.events ==
+            std::vector<std::string>{"surface.restore", "surface.floatingBase", "surface.restore", "surface.accent"});
+    REQUIRE(fixture.surface.lastAccentStyle == AccentStyle::AcrylicBlurBehind);
+    REQUIRE(fixture.surface.lastAccentRgb == xaml_tap::kLiquidGlassLightTintRgb);
+    REQUIRE(std::abs(fixture.surface.lastAccentOpacity - (0.5 * xaml_tap::kLiquidGlassLightTintOpacityScale)) <= 1e-9);
+    REQUIRE(fixture.xaml.events == std::vector<std::string>{"xaml.restore", "xaml.apply"});
+    REQUIRE(fixture.engine.State().activeMode == L"liquid-glass-light");
+    REQUIRE(contains_log(fixture.logs, L"applying the DWM acrylic fallback"));
+}
+
+TEST_CASE("Liquid Glass rolls back when the floating DWM base is unavailable", "[engine][liquid-glass]") {
+    tests::EngineFixture fixture;
+    fixture.xaml.available = true;
+    fixture.surface.floatingBaseFailure = true;
+
+    const Status status = fixture.engine.Apply(tests::make_settings(L"liquid-glass-dark"));
+    REQUIRE_FALSE(status.ok());
+    REQUIRE(status.code == ErrorCode::NotSupported);
+
+    const EngineState state = fixture.engine.State();
+    REQUIRE(state.activeMode == L"default");
+    REQUIRE_FALSE(state.applied);
+    REQUIRE_FALSE(fixture.surface.HasChanges());
+    REQUIRE(fixture.surface.events ==
+            std::vector<std::string>{"surface.restore", "surface.floatingBase", "surface.restore"});
+    REQUIRE(fixture.xaml.events == std::vector<std::string>{"xaml.restore", "xaml.restore"});
+    REQUIRE(fixture.observer.errors.size() == 1);
 }
 
 TEST_CASE("Shutdown is idempotent and rejects later Apply calls", "[engine]") {

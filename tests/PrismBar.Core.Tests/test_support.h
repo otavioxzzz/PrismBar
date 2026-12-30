@@ -17,6 +17,8 @@ class FakeTaskbarSurface final : public ITaskbarSurface {
 public:
     std::function<bool(AccentStyle, std::uint32_t, double)> accentFailure;
     bool failBackdrop{false};
+    bool floatingBaseFailure{false};
+    int floatingBaseCalls{0};
     bool changes{false};
     AccentStyle lastAccentStyle{AccentStyle::Disabled};
     std::uint32_t lastAccentRgb{0};
@@ -35,6 +37,16 @@ public:
         lastHostBackdrop = hostBackdrop;
         if (accentFailure && accentFailure(style, rgb, opacity)) {
             return Status::Error(ErrorCode::Win32Error, L"fake accent failure");
+        }
+        changes = true;
+        return Status::Ok();
+    }
+
+    Status ApplyFloatingBase() override {
+        events.emplace_back("surface.floatingBase");
+        ++floatingBaseCalls;
+        if (floatingBaseFailure) {
+            return Status::Error(ErrorCode::NotSupported, L"fake floating base failure");
         }
         changes = true;
         return Status::Ok();

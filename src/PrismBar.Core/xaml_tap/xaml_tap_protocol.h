@@ -9,7 +9,8 @@ namespace prism::core::xaml_tap {
 
 /// Wire protocol between PrismBar.Core (host) and PrismBar.XamlTap.dll (inside
 /// explorer.exe). Bump when message semantics or style packing change.
-inline constexpr WORD kProtocolVersion = 1;
+/// Version 2 adds the Liquid Glass modes and capsule animation commands.
+inline constexpr WORD kProtocolVersion = 2;
 
 inline constexpr wchar_t kControlWindowClass[] = L"PrismBar.XamlTap.Control.v1";
 inline constexpr wchar_t kInjectMessageName[] = L"PrismBar.XamlTap.Inject.v1";
@@ -22,20 +23,31 @@ inline constexpr UINT kMsgReapply = WM_APP + 0x55;
 inline constexpr UINT kMsgRestore = WM_APP + 0x56;
 
 /// Fill modes understood by the helper. Keep in sync with XamlBackdrop and the
-/// PrismModeIds catalog (default, clear, blur, acrylic).
+/// PrismModeIds catalog (default, clear, blur, acrylic, liquid-glass-light,
+/// liquid-glass-dark).
 enum class FillMode : std::uint32_t {
     Default = 0,
     Clear = 1,
     Blur = 2,
     Acrylic = 3,
+    LiquidGlassLight = 4,
+    LiquidGlassDark = 5,
 };
 
-/// Optical recipes applied by the helper. Both modes scale linearly from zero:
+inline constexpr bool IsLiquidGlassMode(FillMode mode) noexcept {
+    return mode == FillMode::LiquidGlassLight || mode == FillMode::LiquidGlassDark;
+}
+
+/// Optical recipes applied by the helper. Every mode scales linearly from zero:
 /// a 0% slider yields only the backdrop blur with no tint or luminosity layer.
 /// Blur ("progressive colored matte") reaches a velvety tintOpacity 0.65 and
 /// tintLuminosityOpacity 0.55 with no stroke; Acrylic ("crystalline glass")
 /// keeps wallpaper colors vivid with tintOpacity 0.45, tintLuminosityOpacity
-/// 0.18 and a subtle 1px illuminated top stroke.
+/// 0.18 and a subtle 1px illuminated top stroke. Liquid Glass uses a low tint
+/// opacity and high luminosity so wallpaper refraction stays vivid: crystalline
+/// light for liquid-glass-light (tintOpacity 0.18, luminosity 0.90) and
+/// translucent obsidian for liquid-glass-dark (tintOpacity 0.32, luminosity
+/// 0.72), both rendered as a floating capsule with a diagonal specular stroke.
 struct OpticalRecipe {
     double tintOpacity{0.0};
     double tintLuminosityOpacity{0.0};
@@ -46,6 +58,13 @@ inline constexpr double kBlurTintOpacityScale = 0.65;
 inline constexpr double kBlurTintLuminosityOpacityScale = 0.55;
 inline constexpr double kAcrylicTintOpacityScale = 0.45;
 inline constexpr double kAcrylicTintLuminosityOpacityScale = 0.18;
+inline constexpr std::uint32_t kLiquidGlassLightTintRgb = 0xF2F7FFu;
+inline constexpr std::uint32_t kLiquidGlassDarkTintRgb = 0x0A0C12u;
+inline constexpr double kLiquidGlassLightTintOpacityScale = 0.18;
+inline constexpr double kLiquidGlassLightTintLuminosityOpacityScale = 0.90;
+inline constexpr double kLiquidGlassDarkTintOpacityScale = 0.32;
+inline constexpr double kLiquidGlassDarkTintLuminosityOpacityScale = 0.72;
+inline constexpr double kLiquidGlassSpecularStrokeThickness = 1.5;
 inline constexpr std::uint8_t kAcrylicStrokeAlpha = 0x24u;
 inline constexpr std::uint32_t kAcrylicStrokeOnLightTintArgb =
     static_cast<std::uint32_t>(kAcrylicStrokeAlpha) << 24; // Black over light tints.
@@ -62,10 +81,12 @@ inline constexpr double ClampUnit(double value) noexcept {
     return value;
 }
 
-/// Maps the 0..1 opacity slider to the mode's optical recipe. Both modes start
-/// at zero (pure blur) and scale linearly: Blur reaches tintOpacity 0.65 and
+/// Maps the 0..1 opacity slider to the mode's optical recipe. Every mode starts
+/// at zero (pure blur) and scales linearly: Blur reaches tintOpacity 0.65 and
 /// tintLuminosityOpacity 0.55 with no stroke; Acrylic reaches tintOpacity 0.45
-/// and tintLuminosityOpacity 0.18 while keeping the top stroke.
+/// and tintLuminosityOpacity 0.18 while keeping the top stroke; Liquid Glass
+/// (Claro) reaches tintOpacity 0.18 and luminosity 0.90; Liquid Glass (Escuro)
+/// reaches tintOpacity 0.32 and luminosity 0.72, both with the specular stroke.
 inline constexpr OpticalRecipe ComputeOpticalRecipe(FillMode mode, double sliderOpacity) noexcept {
     const double slider = ClampUnit(sliderOpacity);
     if (mode == FillMode::Blur) {
@@ -78,11 +99,58 @@ inline constexpr OpticalRecipe ComputeOpticalRecipe(FillMode mode, double slider
                              slider * kAcrylicTintLuminosityOpacityScale,
                              true};
     }
+    if (mode == FillMode::LiquidGlassLight) {
+        return OpticalRecipe{slider * kLiquidGlassLightTintOpacityScale,
+                             slider * kLiquidGlassLightTintLuminosityOpacityScale,
+                             true};
+    }
+    if (mode == FillMode::LiquidGlassDark) {
+        return OpticalRecipe{slider * kLiquidGlassDarkTintOpacityScale,
+                             slider * kLiquidGlassDarkTintLuminosityOpacityScale,
+                             true};
+    }
     return OpticalRecipe{};
 }
 
+/// Canonical glass tint for the Liquid Glass variants: crystalline light for
+/// liquid-glass-light and translucent obsidian for liquid-glass-dark.
+inline constexpr std::uint32_t LiquidGlassTintRgb(FillMode mode) noexcept {
+    if (mode == FillMode::LiquidGlassLight) {
+        return kLiquidGlassLightTintRgb;
+    }
+    if (mode == FillMode::LiquidGlassDark) {
+        return kLiquidGlassDarkTintRgb;
+    }
+    return 0u;
+}
+
+/// Diagonal specular rim intensity (alpha 0..255) for the capsule Stroke. The
+/// gradient peaks at the top-left (position 0) and bottom-right corner
+/// (position 1) and stays soft in the middle, mirroring the iOS 26 glass bevel.
+inline constexpr std::uint8_t LiquidGlassSpecularAlpha(FillMode mode, double position) noexcept {
+    if (!IsLiquidGlassMode(mode)) {
+        return 0;
+    }
+    double t = position;
+    if (!(t > 0.0)) {
+        t = 0.0;
+    } else if (t > 1.0) {
+        t = 1.0;
+    }
+    const bool light = mode == FillMode::LiquidGlassLight;
+    const double topLeft = light ? 0.92 : 0.60;
+    const double bottomRight = light ? 0.74 : 0.44;
+    const double middle = light ? 0.18 : 0.10;
+    const double edge = (2.0 * t) - 1.0;
+    const double magnitude = edge < 0.0 ? -edge : edge;
+    const double curve = magnitude * magnitude;
+    const double endpoint = t < 0.5 ? topLeft : bottomRight;
+    const double alpha = middle + ((endpoint - middle) * curve);
+    return static_cast<std::uint8_t>((ClampUnit(alpha) * 255.0) + 0.5);
+}
+
 inline constexpr std::uint8_t ComputeFallbackAlpha(FillMode mode, double tintOpacity) noexcept {
-    if (mode != FillMode::Blur && mode != FillMode::Acrylic) {
+    if (mode != FillMode::Blur && mode != FillMode::Acrylic && !IsLiquidGlassMode(mode)) {
         return 0;
     }
     return static_cast<std::uint8_t>((ClampUnit(tintOpacity) * 255.0) + 0.5);

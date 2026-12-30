@@ -2,7 +2,7 @@
 
 Aplicativo moderno para personalizar a barra de tarefas do Windows com um único aplicativo WinUI 3 (.NET 8) residente na bandeja do sistema e um motor nativo em C++20. A configuração é tipada em `settings.json`, a comunicação App ↔ Core acontece por IPC em memória e **não existe estrutura legada de Launcher nem arquivos `.ini`**.
 
-> **Status atual:** a fundação de produção está montada (contratos, motor transacional, IPC tipado, caminho DWM/User32, shell WinUI 3 com bandeja, testes, CI e scripts) e a ponte de XAML Diagnostics para a taskbar XAML do Windows 11 está implementada. O helper `PrismBar.XamlTap.dll` é injetado no processo do Explorer para estilizar `BackgroundFill`/`BackgroundStroke` nos modos **Clear**, **Blur** e **Acrylic**. Veja [Estado atual e próximos marcos](#estado-atual-e-próximos-marcos).
+> **Status atual:** a fundação de produção está montada (contratos, motor transacional, IPC tipado, caminho DWM/User32, shell WinUI 3 com bandeja, testes, CI e scripts) e a ponte de XAML Diagnostics para a taskbar XAML do Windows 11 está implementada. O helper `PrismBar.XamlTap.dll` é injetado no processo do Explorer para estilizar `BackgroundFill`/`BackgroundStroke` nos modos **Clear**, **Blur**, **Acrylic** e **Liquid Glass (Claro/Escuro)** — os modos Liquid Glass renderizam uma cápsula flutuante com borda especular diagonal animada sobre uma base DWM transparente. Veja [Estado atual e próximos marcos](#estado-atual-e-próximos-marcos).
 
 ## Visão geral da arquitetura
 
@@ -23,6 +23,7 @@ Aplicativo moderno para personalizar a barra de tarefas do Windows com um único
 │       ├── Engine (transacional: restore antes de aplicar, rollback)  │
 │       │      └── TaskbarModeRegistry                                 │
 │       │             ├── default / clear / blur / acrylic             │
+│       │             ├── liquid-glass-light / liquid-glass-dark       │
 │       │             └── ITaskbarMode (plugins/estratégias)           │
 │       ├── DwmTaskbarSurface (snapshot + restore de accent/backdrop)  │
 │       └── XamlDiagnosticsBridge (guarda obrigatória WinRT/XAML)      │
@@ -39,7 +40,7 @@ Aplicativo moderno para personalizar a barra de tarefas do Windows com um único
 | --- | --- |
 | `src/PrismBar.App` | Aplicativo único WinUI 3 / .NET 8. Vive na bandeja, exibe a janela de configurações e delega alterações ao motor nativo. |
 | `src/PrismBar.Core` | Motor nativo C++20 (`PrismBar.Core.dll`). Implementa `ITaskbarMode`, registro de estratégias, snapshot/restauração via DWM/User32, validação/persistência de `settings.json`, IPC em memória e a ponte protegida de XAML Diagnostics. |
-| `src/PrismBar.Core/xaml_tap` | Helper TAP (`PrismBar.XamlTap.dll`) carregado no Explorer: inicializa XAML Diagnostics, acompanha `BackgroundFill`/`BackgroundStroke`, aplica brushes e intercepta temporariamente `SetWindowCompositionAttribute`. |
+| `src/PrismBar.Core/xaml_tap` | Helper TAP (`PrismBar.XamlTap.dll`) carregado no Explorer: inicializa XAML Diagnostics, acompanha `BackgroundFill`/`BackgroundStroke`, aplica brushes, renderiza a cápsula flutuante do Liquid Glass (`LiquidGlassRenderer`/`CapsuleLayout` com animação de 150 ms) e intercepta temporariamente `SetWindowCompositionAttribute`. |
 | `src/PrismBar.Contracts` | Fonte da verdade dos contratos: JSON Schemas (`settings`, `modes`, `ipc`), `settings.default.json` e modelos C# tipados. |
 | `tests/` | Testes nativos (Catch2) para settings/migração, registry, engine/rollback, IPC e protocolo do helper TAP; testes .NET (xUnit + JsonSchema.Net) para contratos, schemas e validação. |
 | `installer/` | `build.ps1` (build nativo + testes + publish do App + cópia do Core e do helper TAP) e `package.ps1` (ZIP portátil + SHA-256). |
@@ -86,7 +87,7 @@ Aplicativo moderno para personalizar a barra de tarefas do Windows com um único
 │   │   ├── Assets/{PrismBar.ico,PrismBar.png}
 │   │   ├── Services/{CoreClient,SettingsService,StartupDiagnostics}.cs
 │   │   ├── Tray/TrayIcon.cs
-│   │   ├── ViewModels/{MainViewModel,ModeOption,TintPresetOption,MonitorScopeOption,ColorHex}.cs
+│   │   ├── ViewModels/{MainViewModel,ModeOption,TintPresetOption,MonitorScopeOption,ColorHex,LiquidGlassPreview}.cs
 │   │   ├── Views/{AppearancePage,BehaviorPage,AboutPage}.xaml(.cs)
 │   │   ├── App.xaml(.cs), AppHost.cs, MainWindow.xaml(.cs), Program.cs
 │   │   ├── app.manifest
@@ -100,7 +101,7 @@ Aplicativo moderno para personalizar a barra de tarefas do Windows com um único
 │   └── PrismBar.Core/
 │       ├── include/prism/core/*.h
 │       ├── src/*.cpp
-│       ├── xaml_tap/{xaml_tap.cpp,xaml_tap_protocol.h,xaml_tap.def}
+│       ├── xaml_tap/{xaml_tap.cpp,xaml_tap_protocol.h,liquid_glass_layout.h,liquid_glass_renderer.h/.cpp,xaml_tap.def}
 │       └── CMakeLists.txt
 └── tests/
     ├── PrismBar.Core.Tests/
@@ -169,7 +170,7 @@ O pacote portátil é gerado em `artifacts/PrismBar-0.1.0-win-x64.zip`, com `.sh
 
 - O app abre a janela de configurações ao iniciar e permanece na bandeja do sistema; duplo clique no ícone abre as configurações, e o botão direito oferece **Abrir configurações**, **Restaurar taskbar** e **Sair**.
 - A janela segue o visual do Windows 11: backdrop Mica, barra de título personalizada com botão **Voltar** e ícone/título do PrismBar, e `NavigationView` à esquerda com as páginas **Aparência**, **Comportamento** e **Sobre**.
-- **Aparência:** pré-visualização ao vivo da barra de tarefas sobre um papel de parede simulado (atualizada em tempo real conforme modo, cor e opacidade e espelhando as receitas ópticas do helper, todas com escala proporcional a partir de 0% = apenas desfoque puro: **Blur** (Fosco Colorido Progressivo) com `TintOpacity = opacidade × 0.65` (0.00–0.65), `TintLuminosityOpacity = opacidade × 0.55` (0.00–0.55) e sem borda; **Acrylic** (Vidro Cristalino) com `TintOpacity = opacidade × 0.45` (0.00–0.45), `TintLuminosityOpacity = opacidade × 0.18` (0.00–0.18) e brilho superior de 1px branco/preto translúcido), seleção visual dos modos **Default**, **Clear**, **Blur** e **Acrylic**, cor da tinta com `ColorPicker` em flyout e paleta rápida (**Vidro Escuro**, **Gelo**, **Prisma Roxo**, **Azul Meia-Noite**) e slider de **Opacidade e intensidade** com percentual exato.
+- **Aparência:** pré-visualização ao vivo da barra de tarefas sobre um papel de parede simulado (atualizada em tempo real conforme modo, cor e opacidade e espelhando as receitas ópticas do helper, todas com escala proporcional a partir de 0% = apenas desfoque puro: **Blur** (Fosco Colorido Progressivo) com `TintOpacity = opacidade × 0.65` (0.00–0.65), `TintLuminosityOpacity = opacidade × 0.55` (0.00–0.55) e sem borda; **Acrylic** (Vidro Cristalino) com `TintOpacity = opacidade × 0.45` (0.00–0.45), `TintLuminosityOpacity = opacidade × 0.18` (0.00–0.18) e brilho superior de 1px branco/preto translúcido; **Liquid Glass (Claro)** com tinta clara fixa, `TintOpacity = opacidade × 0.18`, `TintLuminosityOpacity = opacidade × 0.90`; **Liquid Glass (Escuro)** com tinta obsidiana fixa, `TintOpacity = opacidade × 0.32`, `TintLuminosityOpacity = opacidade × 0.72`; ambos com cápsula flutuante ao redor dos botões e borda especular 3D em `LinearGradientBrush` diagonal no `Stroke`), seleção visual dos modos **Default**, **Clear**, **Blur**, **Acrylic**, **Liquid Glass (Claro)** e **Liquid Glass (Escuro)**, cor da tinta com `ColorPicker` em flyout e paleta rápida (**Vidro Escuro**, **Gelo**, **Prisma Roxo**, **Azul Meia-Noite**, aplicáveis aos modos Clear/Blur/Acrylic) e slider de **Opacidade e intensidade** com percentual exato.
 - **Comportamento:** toggles para **Aplicar ao iniciar** e **Seguir reinícios do Explorer**, indicação somente leitura de **Restaurar ao sair** (sempre ativo) e escopo de monitores (**Todos os monitores** ou **Somente o monitor principal**).
 - **Sobre:** versão, status do motor nativo (`PrismBar.Core.dll`/ABI) e da ponte XAML Diagnostics, modo ativo, link do repositório e caminho do `settings.json` com atalho para abrir a pasta.
 - As alterações são aplicadas explicitamente em **Aplicar alterações** (ou restauradas com **Restaurar taskbar**); mensagens de status aparecem em um `InfoBar` global. Fechar a janela apenas a esconde; o app continua na bandeja.
@@ -203,9 +204,9 @@ Exemplo de `settings.json`:
 ## Segurança e restauração
 
 - **Transacional:** antes de aplicar um modo, o Engine restaura o modo anterior e limpa os snapshots. Se o novo modo falhar, faz rollback e tenta reaplicar o modo anterior.
-- **Snapshots:** o `DwmTaskbarSurface` captura accent policy e system backdrop originais antes da primeira alteração e os restaura em `RestoreAll()`.
+- **Snapshots:** o `DwmTaskbarSurface` captura accent policy e system backdrop originais antes da primeira alteração e os restaura em `RestoreAll()`; para o Liquid Glass em Windows 11 22H2+ aplica `ACCENT_ENABLE_TRANSPARENTGRADIENT` com flags de host-backdrop (`19`) para deixar a base da taskbar transparente sob a cápsula XAML.
 - **Restauração garantida no encerramento:** `Engine::~Engine()` → `Shutdown()` → `RestoreAll()`; `CoreClient.Dispose()` chama `prism_core_restore_and_shutdown`; `AppHost.Shutdown()` é acionado por **Sair**, `ProcessExit` e `UnhandledException`.
-- **Helper TAP isolado:** `PrismBar.XamlTap.dll` é compilado com CRT estático, só é injetado em builds Windows 11 (build ≥ 22000) via hook `WH_CALLWNDPROC` por thread da taskbar e mensagem registrada, e usa timeouts em todas as chamadas `SendMessageTimeoutW`. O helper fixa o módulo no Explorer, restaura os brushes originais quando o processo do App desaparece (`OpenProcess` + `RegisterWaitForSingleObject`) e registra diagnósticos em `%TEMP%\PrismBar.XamlTap.log`.
+- **Helper TAP isolado:** `PrismBar.XamlTap.dll` é compilado com CRT estático, só é injetado em builds Windows 11 (build ≥ 22000) via hook `WH_CALLWNDPROC` por thread da taskbar e mensagem registrada, e usa timeouts em todas as chamadas `SendMessageTimeoutW`. O helper fixa o módulo no Explorer, restaura brushes, dimensões, margens, raios e alinhamentos originais (além de encerrar o timer da animação) quando o modo muda, a taskbar é destruída ou o processo do App desaparece (`OpenProcess` + `RegisterWaitForSingleObject`), e registra diagnósticos em `%TEMP%\PrismBar.XamlTap.log`.
 - **Sem alterações permanentes:** o IAT de `SetWindowCompositionAttribute` em `Taskbar.dll`, `Taskbar.View.dll` e `explorer.exe` só suprime chamadas para janelas de taskbar enquanto um efeito está ativo; ao restaurar, o helper pede ao Explorer que reaplique o visual original com `WM_DWMCOMPOSITIONCHANGED`.
 - **Fronteira WinRT/XAML:** toda chamada WinRT/XAML deve passar por `guard_xaml_call()` (try/catch que converte `winrt::hresult_error` em `Status`); o helper TAP captura todas as exceções antes de retornar ao Explorer. O C ABI nunca deixa exceções cruzarem a fronteira.
 - **Regras obrigatórias para contribuidores:** veja [`AGENTS.md`](AGENTS.md).
@@ -215,9 +216,9 @@ Exemplo de `settings.json`:
 Já funcional:
 
 - Contratos JSON + modelos C# + validação C++ equivalentes, com testes de schema e migração explícita de `schemaVersion` 1 → 2.
-- `ITaskbarMode` / `TaskbarModeRegistry` com estratégias `default`, `clear`, `blur`, `acrylic`.
-- Caminho de compatibilidade DWM/User32 com snapshot, rollback e restauração garantida; fallback automático quando XAML Diagnostics não está disponível.
-- Helper TAP real com XAML Diagnostics, descoberta resiliente de `BackgroundFill`/`BackgroundStroke`, `SolidColorBrush` transparente e receitas proporcionais de `AcrylicBrush` (`BackgroundSource::Backdrop`) que partem de zero (0% = apenas desfoque puro): **Blur** (Fosco Colorido Progressivo, `TintOpacity = opacidade × 0.65`, `TintLuminosityOpacity = opacidade × 0.55`, `BackgroundStroke` transparente) e **Acrylic** (Vidro Cristalino, `TintOpacity = opacidade × 0.45`, `TintLuminosityOpacity = opacidade × 0.18`, `BackgroundStroke` superior iluminado de 1px branco/preto conforme o brilho da tinta), além do bloqueio temporário de `SetWindowCompositionAttribute`.
+- `ITaskbarMode` / `TaskbarModeRegistry` com estratégias `default`, `clear`, `blur`, `acrylic`, `liquid-glass-light` e `liquid-glass-dark`.
+- Caminho de compatibilidade DWM/User32 com snapshot, rollback e restauração garantida; fallback automático quando XAML Diagnostics não está disponível. O `ApplyFloatingBase` do `DwmTaskbarSurface` exige Windows 11 22H2+ (build 22621) para a base transparente do Liquid Glass e retorna `NotSupported` em builds anteriores.
+- Helper TAP real com XAML Diagnostics, descoberta resiliente de `BackgroundFill`/`BackgroundStroke`, `SolidColorBrush` transparente e receitas proporcionais de `AcrylicBrush` (`BackgroundSource::Backdrop`) que partem de zero (0% = apenas desfoque puro): **Blur** (Fosco Colorido Progressivo, `TintOpacity = opacidade × 0.65`, `TintLuminosityOpacity = opacidade × 0.55`, `BackgroundStroke` transparente), **Acrylic** (Vidro Cristalino, `TintOpacity = opacidade × 0.45`, `TintLuminosityOpacity = opacidade × 0.18`, `BackgroundStroke` superior iluminado de 1px branco/preto conforme o brilho da tinta) e **Liquid Glass (Claro/Escuro)** (tinta clara `#F2F7FF` ou obsidiana `#0A0C12`, `TintOpacity` até 0.18/0.32 e `TintLuminosityOpacity` até 0.90/0.72, cápsula flutuante com `RadiusX = RadiusY = Height / 2`, borda especular 3D em `LinearGradientBrush` diagonal no `Stroke`, largura medida pelos `TaskListButton` visíveis e animação de 150 ms ease-out), além do bloqueio temporário de `SetWindowCompositionAttribute`.
 - Reaplicação automática após reinício do Explorer via `TaskbarCreated` quando `behavior.followExplorerRestarts` está ativo.
 - IPC em memória tipado (`prismbar.ipc/1`), C ABI estável (`PrismBar.Core.dll`) e eventos `stateChanged`/`error`.
 - Shell WinUI 3 com ícone de bandeja Win32 nativo e janela de configurações no estilo do Windows 11 (Mica, `NavigationView`, cards `SettingsCard` do CommunityToolkit, pré-visualização ao vivo, `ColorPicker`, paleta rápida, opacidade com percentual, comportamento/escopo de monitores e diagnóstico do motor), além da recuperação de `settings.json` inválido.
@@ -228,7 +229,8 @@ Limitações conhecidas:
 - O helper mantém um TAP por processo do Explorer, associado à thread da taskbar onde foi inicializado; monitores com threads de taskbar separadas usam o caminho DWM para a tinta enquanto o XAML cobre a árvore acompanhada.
 - Testes de integração com o Explorer real não rodam na CI; o protocolo, os modos e o engine são cobertos por testes unitários com fakes. A validação visual deve ser feita em VM Windows 11.
 - `blurRadius` continua no schema por compatibilidade, mas não é usado pelos modos atuais.
-- Como o helper fica fixado no Explorer até ele reiniciar, uma atualização de `PrismBar.XamlTap.dll` só é carregada depois de reiniciar o `explorer.exe`.
+- O Liquid Glass depende do protocolo XAML TAP versão 2 e do caminho DWM transparente do Windows 11 22H2+ (build 22621+); sem a ponte XAML ele usa o fallback DWM `ACCENT_ENABLE_ACRYLICBLURBEHIND` com a tinta da variante, e em builds anteriores a 22H2 o modo retorna `NotSupported` e faz rollback.
+- Como o helper fica fixado no Explorer até ele reiniciar, uma atualização de `PrismBar.XamlTap.dll` (incluindo a mudança para o protocolo 2) só é carregada depois de reiniciar o `explorer.exe`.
 
 Próximos marcos: assinatura/MSIX ou instalador WiX, suporte XAML dedicado a múltiplas threads de taskbar/monitores secundários e testes de integração com Explorer real em VM.
 

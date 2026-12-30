@@ -59,7 +59,8 @@ private:
     std::vector<std::unique_ptr<ITaskbarMode>> modes_;
 };
 
-/// Registers the built-in strategies: default, clear, blur, acrylic.
+/// Registers the built-in strategies: default, clear, blur, acrylic,
+/// liquid-glass-light and liquid-glass-dark.
 void register_builtin_modes(TaskbarModeRegistry& registry);
 
 } // namespace prism::core

@@ -12,6 +12,8 @@ enum class XamlBackdrop {
     Clear,
     Blur,
     Acrylic,
+    LiquidGlassLight,
+    LiquidGlassDark,
 };
 
 struct XamlTaskbarStyle {

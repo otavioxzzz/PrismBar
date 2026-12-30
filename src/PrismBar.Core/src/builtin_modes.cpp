@@ -2,7 +2,10 @@
 
 #include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
+
+#include "xaml_tap_protocol.h"
 
 namespace prism::core {
 namespace {
@@ -145,6 +148,75 @@ public:
     void Restore(ModeContext&) noexcept override {}
 };
 
+class LiquidGlassMode final : public ITaskbarMode {
+public:
+    constexpr LiquidGlassMode(std::wstring_view id,
+                              std::wstring_view displayName,
+                              XamlBackdrop backdrop,
+                              xaml_tap::FillMode fillMode) noexcept
+        : id_(id), displayName_(displayName), backdrop_(backdrop), fillMode_(fillMode) {}
+
+    [[nodiscard]] std::wstring_view Id() const noexcept override { return id_; }
+    [[nodiscard]] std::wstring_view DisplayName() const noexcept override { return displayName_; }
+    [[nodiscard]] bool UsesXamlDiagnostics() const noexcept override { return true; }
+
+    [[nodiscard]] Status Validate(const PrismSettings& settings) const override {
+        return validate_common(settings);
+    }
+
+    Status Apply(ModeContext& context) override {
+        const xaml_tap::OpticalRecipe recipe =
+            xaml_tap::ComputeOpticalRecipe(fillMode_, context.settings.taskbar.tintOpacity);
+        const std::uint32_t variantRgb = xaml_tap::LiquidGlassTintRgb(fillMode_);
+
+        // DWM fallback used when XAML Diagnostics is unavailable or fails after
+        // the transparent base was requested: an acrylic backdrop tinted with
+        // the variant's crystalline/obsidian color, scaled from zero.
+        const auto apply_dwm_fallback = [&context, variantRgb, recipe]() -> Status {
+            return context.surface.ApplyAccent(
+                AccentStyle::AcrylicBlurBehind, variantRgb, recipe.tintOpacity);
+        };
+
+        if (!context.xaml.IsAvailable()) {
+            log_message(context,
+                        L"XAML Diagnostics bridge unavailable; Liquid Glass applied the DWM acrylic fallback.");
+            return apply_dwm_fallback();
+        }
+
+        // Windows 11 22H2+: transparent host-backdrop gradient on the base window
+        // so the floating XAML capsule does not reveal a rectangular base fill.
+        const Status base = context.surface.ApplyFloatingBase();
+        if (!base.ok()) {
+            return base;
+        }
+
+        XamlTaskbarStyle style;
+        style.backdrop = backdrop_;
+        style.tintRgb = variantRgb;
+        style.tintOpacity = context.settings.taskbar.tintOpacity;
+        style.blurRadius = context.settings.taskbar.blurRadius;
+
+        const Status status = context.xaml.Apply(style);
+        if (status.ok()) {
+            return Status::Ok();
+        }
+
+        log_message(context,
+                    L"XAML Diagnostics apply failed; restoring the base and applying the DWM acrylic fallback: " +
+                        status.message);
+        context.surface.RestoreAll();
+        return apply_dwm_fallback();
+    }
+
+    void Restore(ModeContext&) noexcept override {}
+
+private:
+    std::wstring_view id_;
+    std::wstring_view displayName_;
+    XamlBackdrop backdrop_;
+    xaml_tap::FillMode fillMode_;
+};
+
 } // namespace
 
 void register_builtin_modes(TaskbarModeRegistry& registry) {
@@ -152,6 +224,14 @@ void register_builtin_modes(TaskbarModeRegistry& registry) {
     registry.Register(std::make_unique<ClearMode>());
     registry.Register(std::make_unique<BlurMode>());
     registry.Register(std::make_unique<AcrylicMode>());
+    registry.Register(std::make_unique<LiquidGlassMode>(L"liquid-glass-light",
+                                                        L"Liquid Glass (Claro)",
+                                                        XamlBackdrop::LiquidGlassLight,
+                                                        xaml_tap::FillMode::LiquidGlassLight));
+    registry.Register(std::make_unique<LiquidGlassMode>(L"liquid-glass-dark",
+                                                        L"Liquid Glass (Escuro)",
+                                                        XamlBackdrop::LiquidGlassDark,
+                                                        xaml_tap::FillMode::LiquidGlassDark));
 }
 
 } // namespace prism::core

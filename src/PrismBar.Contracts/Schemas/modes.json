@@ -28,6 +28,20 @@
       "description": "Vidro cristalino: AcrylicBrush com BackgroundSource::Backdrop e escala proporcional a partir de zero (0% = desfoque puro), com TintOpacity 0.00 a 0.45 e TintLuminosityOpacity 0.00 a 0.18 conforme a opacidade, mantendo BackgroundStroke superior iluminado de 1px conforme o brilho da tinta.",
       "usesXamlDiagnostics": true,
       "supportsTint": true
+    },
+    {
+      "id": "liquid-glass-light",
+      "displayName": "Liquid Glass (Claro)",
+      "description": "Vidro óptico cristalino inspirado no iOS 26: AcrylicBrush com BackgroundSource::Backdrop, tinta clara de baixa opacidade (TintOpacity 0.00 a 0.18) e alta luminosidade (TintLuminosityOpacity 0.00 a 0.90), escalando proporcionalmente a partir de 0% (0% = desfoque puro). Cápsula flutuante com RadiusX = RadiusY = Height / 2, borda especular 3D em LinearGradientBrush diagonal no Stroke (brilho intenso no topo-esquerda e no canto inferior-direito, suave no meio) e largura medida pelos botões visíveis (TaskListButton) com animação de 150ms ease-out.",
+      "usesXamlDiagnostics": true,
+      "supportsTint": true
+    },
+    {
+      "id": "liquid-glass-dark",
+      "displayName": "Liquid Glass (Escuro)",
+      "description": "Obsidiana translúcida inspirada no iOS 26: AcrylicBrush com BackgroundSource::Backdrop, tinta obsidiana de baixa opacidade (TintOpacity 0.00 a 0.32) e alta luminosidade (TintLuminosityOpacity 0.00 a 0.72), escalando proporcionalmente a partir de 0% (0% = desfoque puro). Cápsula flutuante com RadiusX = RadiusY = Height / 2, borda especular 3D em LinearGradientBrush diagonal no Stroke (brilho intenso no topo-esquerda e no canto inferior-direito, suave no meio) e largura medida pelos botões visíveis (TaskListButton) com animação de 150ms ease-out.",
+      "usesXamlDiagnostics": true,
+      "supportsTint": true
     }
   ]
 }

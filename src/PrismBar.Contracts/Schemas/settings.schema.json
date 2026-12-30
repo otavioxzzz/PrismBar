@@ -23,7 +23,9 @@
         "default",
         "clear",
         "blur",
-        "acrylic"
+        "acrylic",
+        "liquid-glass-light",
+        "liquid-glass-dark"
       ]
     },
     "taskbar": {

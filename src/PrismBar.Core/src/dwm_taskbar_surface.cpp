@@ -2,6 +2,7 @@
 
 #include <Windows.h>
 #include <dwmapi.h>
+#include <winternl.h>
 #include <wil/resource.h>
 
 #include <algorithm>
@@ -22,6 +23,8 @@ constexpr DWORD kAccentEnableBlurBehind = 3;
 constexpr DWORD kAccentEnableAcrylicBlurBehind = 4;
 constexpr DWORD kWcaAccentPolicy = 19;
 constexpr DWORD kDwmwaSystemBackdropType = 38;
+constexpr DWORD kHostBackdropAccentFlags = 19u;
+constexpr DWORD kWindows11FloatingBaseMinBuild = 22621u; // Windows 11 22H2.
 
 struct AccentPolicy {
     DWORD accentState{};
@@ -38,10 +41,29 @@ struct WindowCompositionAttributeData {
 
 using SetWindowCompositionAttributeFn = BOOL(WINAPI*)(HWND, WindowCompositionAttributeData*);
 using GetWindowCompositionAttributeFn = BOOL(WINAPI*)(HWND, WindowCompositionAttributeData*);
+using RtlGetVersionFn = LONG(WINAPI*)(PRTL_OSVERSIONINFOW);
 
 template <typename Function>
 Function resolve_proc(HMODULE module, const char* name) noexcept {
     return reinterpret_cast<Function>(reinterpret_cast<void*>(GetProcAddress(module, name)));
+}
+
+bool is_windows11_22h2_or_newer() noexcept {
+    const HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+    if (ntdll == nullptr) {
+        return false;
+    }
+    const auto rtlGetVersion = reinterpret_cast<RtlGetVersionFn>(
+        reinterpret_cast<void*>(GetProcAddress(ntdll, "RtlGetVersion")));
+    if (rtlGetVersion == nullptr) {
+        return false;
+    }
+    RTL_OSVERSIONINFOW version{};
+    version.dwOSVersionInfoSize = sizeof(version);
+    if (rtlGetVersion(&version) != 0) {
+        return false;
+    }
+    return version.dwMajorVersion >= 10 && version.dwBuildNumber >= kWindows11FloatingBaseMinBuild;
 }
 
 bool is_taskbar_class(HWND window) noexcept {
@@ -140,38 +162,39 @@ public:
                                  L"SetWindowCompositionAttribute is unavailable on this Windows version.");
         }
 
-        const std::vector<HWND> windows = enumerate_taskbars();
-        if (windows.empty()) {
-            return Status::Error(ErrorCode::ExplorerUnavailable,
-                                 L"No taskbar windows were found. Is explorer.exe running?");
-        }
-
         AccentPolicy policy{};
         policy.accentState = to_accent_state(style);
         // Explorer's stock XAML backdrop uses state 2 with flags 19. Regular
         // transparent gradients use flags 2 so the tint is honored.
-        policy.accentFlags = hostBackdrop ? 19u : (style == AccentStyle::Disabled ? 0u : 2u);
+        policy.accentFlags = hostBackdrop ? kHostBackdropAccentFlags
+                                          : (style == AccentStyle::Disabled ? 0u : 2u);
         policy.gradientColor = to_gradient_color(rgb, opacity);
         policy.animationId = 0;
 
-        for (const HWND window : windows) {
-            WindowSnapshot& snapshot = ensure_snapshot(window);
+        return apply_accent_policy(policy);
+    }
 
-            WindowCompositionAttributeData data{};
-            data.attribute = kWcaAccentPolicy;
-            data.data = &policy;
-            data.sizeOfData = sizeof(policy);
-
-            if (!setWindowCompositionAttribute_(window, &data)) {
-                const DWORD error = GetLastError();
-                return Status::Error(ErrorCode::Win32Error,
-                                     L"SetWindowCompositionAttribute failed for a taskbar window.",
-                                     static_cast<HResult>(HRESULT_FROM_WIN32(error)));
-            }
-            snapshot.modified = true;
+    Status ApplyFloatingBase() override {
+        if (!setWindowCompositionAttribute_) {
+            return Status::Error(ErrorCode::NotSupported,
+                                 L"SetWindowCompositionAttribute is unavailable on this Windows version.");
+        }
+        if (!is_windows11_22h2_or_newer()) {
+            return Status::Error(
+                ErrorCode::NotSupported,
+                L"Liquid Glass requires Windows 11 22H2 (build 22621) or newer for the transparent floating base.");
         }
 
-        return Status::Ok();
+        // ACCENT_ENABLE_TRANSPARENTGRADIENT + host-backdrop flags (19) keeps the
+        // base taskbar window fully transparent on Windows 11 22H2+ so the XAML
+        // capsule floats without a rectangular fill leaking past its rounded ends.
+        AccentPolicy policy{};
+        policy.accentState = kAccentEnableTransparentGradient;
+        policy.accentFlags = kHostBackdropAccentFlags;
+        policy.gradientColor = 0; // Fully transparent; the XAML capsule owns the visual.
+        policy.animationId = 0;
+
+        return apply_accent_policy(policy);
     }
 
     Status ApplySystemBackdrop(SystemBackdrop backdrop) override {
@@ -240,6 +263,33 @@ public:
     }
 
 private:
+    Status apply_accent_policy(AccentPolicy policy) {
+        const std::vector<HWND> windows = enumerate_taskbars();
+        if (windows.empty()) {
+            return Status::Error(ErrorCode::ExplorerUnavailable,
+                                 L"No taskbar windows were found. Is explorer.exe running?");
+        }
+
+        for (const HWND window : windows) {
+            WindowSnapshot& snapshot = ensure_snapshot(window);
+
+            WindowCompositionAttributeData data{};
+            data.attribute = kWcaAccentPolicy;
+            data.data = &policy;
+            data.sizeOfData = sizeof(policy);
+
+            if (!setWindowCompositionAttribute_(window, &data)) {
+                const DWORD error = GetLastError();
+                return Status::Error(ErrorCode::Win32Error,
+                                     L"SetWindowCompositionAttribute failed for a taskbar window.",
+                                     static_cast<HResult>(HRESULT_FROM_WIN32(error)));
+            }
+            snapshot.modified = true;
+        }
+
+        return Status::Ok();
+    }
+
     WindowSnapshot& ensure_snapshot(HWND window) {
         const auto existing = std::find_if(snapshots_.begin(), snapshots_.end(), [window](const WindowSnapshot& item) {
             return item.window == window;

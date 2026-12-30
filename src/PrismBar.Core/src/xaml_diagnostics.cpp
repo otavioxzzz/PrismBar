@@ -258,6 +258,10 @@ private:
             return xaml_tap::FillMode::Blur;
         case XamlBackdrop::Acrylic:
             return xaml_tap::FillMode::Acrylic;
+        case XamlBackdrop::LiquidGlassLight:
+            return xaml_tap::FillMode::LiquidGlassLight;
+        case XamlBackdrop::LiquidGlassDark:
+            return xaml_tap::FillMode::LiquidGlassDark;
         case XamlBackdrop::Default:
             return xaml_tap::FillMode::Default;
         }

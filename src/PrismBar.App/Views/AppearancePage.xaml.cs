@@ -16,7 +16,11 @@ public sealed partial class AppearancePage : Page
     private const double BlurTintLuminosityOpacityScale = 0.55;
     private const double AcrylicTintOpacityScale = 0.45;
     private const double AcrylicTintLuminosityOpacityScale = 0.18;
+    private const double LiquidGlassSpecularStrokeThickness = 1.5;
+    private const double LiquidGlassCapsuleRadius = 22.0;
     private const byte AcrylicStrokeAlpha = 0x24;
+
+    private static readonly Color TransparentColor = ColorHex.FromArgb(0, 0, 0, 0);
 
     private MainViewModel? _subscribedViewModel;
 
@@ -78,23 +82,43 @@ public sealed partial class AppearancePage : Page
         var mode = _subscribedViewModel.SelectedMode;
         var tint = _subscribedViewModel.TintColorValue;
         var opacity = Math.Clamp(_subscribedViewModel.TintOpacity, 0.0, 1.0);
+        var liquidGlass = PrismModeIds.IsLiquidGlass(mode);
+
+        if (liquidGlass)
+        {
+            // The base taskbar becomes transparent so the floating capsule can
+            // own the visual without a square background leaking at its ends.
+            PreviewTaskbarBar.Background = new SolidColorBrush(TransparentColor);
+            PreviewTaskbarBar.BorderBrush = new SolidColorBrush(TransparentColor);
+
+            PreviewCapsule.Background = LiquidGlassPreview.CreateFillBrush(mode, opacity);
+            PreviewCapsule.BorderBrush = LiquidGlassPreview.CreateSpecularBrush(mode);
+            PreviewCapsule.BorderThickness = new Thickness(LiquidGlassSpecularStrokeThickness);
+            PreviewCapsule.CornerRadius = new CornerRadius(LiquidGlassCapsuleRadius);
+            return;
+        }
 
         PreviewTaskbarBar.Background = CreateTaskbarBrush(mode, tint, opacity);
         PreviewTaskbarBar.BorderBrush = mode switch
         {
-            PrismModeIds.Clear => new SolidColorBrush(ColorHex.FromArgb(0, 255, 255, 255)),
-            PrismModeIds.Blur => new SolidColorBrush(ColorHex.FromArgb(0, 255, 255, 255)),
+            PrismModeIds.Clear => new SolidColorBrush(TransparentColor),
+            PrismModeIds.Blur => new SolidColorBrush(TransparentColor),
             PrismModeIds.Default => new SolidColorBrush(ColorHex.FromArgb(0x1F, 255, 255, 255)),
             PrismModeIds.Acrylic => new SolidColorBrush(CreateAcrylicStrokeColor(tint)),
-            _ => new SolidColorBrush(ColorHex.FromArgb(0, 255, 255, 255)),
+            _ => new SolidColorBrush(TransparentColor),
         };
+
+        PreviewCapsule.Background = new SolidColorBrush(TransparentColor);
+        PreviewCapsule.BorderBrush = new SolidColorBrush(TransparentColor);
+        PreviewCapsule.BorderThickness = new Thickness(0);
+        PreviewCapsule.CornerRadius = new CornerRadius(0);
     }
 
     private static Brush CreateTaskbarBrush(string mode, Color tint, double opacity)
     {
         return mode switch
         {
-            PrismModeIds.Clear => new SolidColorBrush(ColorHex.FromArgb(0, 0, 0, 0)),
+            PrismModeIds.Clear => new SolidColorBrush(TransparentColor),
             PrismModeIds.Blur => CreateAcrylicBrush(
                 tint,
                 opacity,

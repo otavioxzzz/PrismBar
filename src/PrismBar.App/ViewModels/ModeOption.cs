@@ -34,6 +34,18 @@ public sealed partial class ModeOption : ObservableObject
 
     public Brush PreviewTaskbar { get; }
 
+    public double PreviewTaskbarHeight { get; init; } = 10;
+
+    public Thickness PreviewTaskbarMargin { get; init; } = new(0);
+
+    public HorizontalAlignment PreviewTaskbarAlignment { get; init; } = HorizontalAlignment.Stretch;
+
+    public CornerRadius PreviewTaskbarCornerRadius { get; init; } = new(0, 0, 5, 5);
+
+    public Brush PreviewTaskbarBorder { get; init; } = new SolidColorBrush(ColorHex.FromArgb(0, 0, 0, 0));
+
+    public Thickness PreviewTaskbarBorderThickness { get; init; } = new(0);
+
     public IRelayCommand SelectCommand { get; }
 
     [ObservableProperty]

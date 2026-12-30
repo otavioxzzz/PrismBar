@@ -49,6 +49,18 @@ public sealed class SettingsContractTests
         Assert.Empty(PrismSettingsValidator.Validate(PrismSettings.CreateDefault()));
     }
 
+    [Theory]
+    [InlineData("liquid-glass-light")]
+    [InlineData("liquid-glass-dark")]
+    public void ValidatorAcceptsLiquidGlassModes(string mode)
+    {
+        var settings = PrismSettings.CreateDefault() with { ActiveMode = mode };
+
+        Assert.Contains(mode, PrismModeIds.All, StringComparer.Ordinal);
+        Assert.True(PrismModeIds.IsLiquidGlass(mode));
+        Assert.Empty(PrismSettingsValidator.Validate(settings));
+    }
+
     [Fact]
     public void MigratorMapsLegacyModeIdsAndPreservesOtherFields()
     {
