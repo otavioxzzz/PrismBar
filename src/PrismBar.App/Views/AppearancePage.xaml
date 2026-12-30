@@ -490,7 +490,7 @@
 
         <controls:SettingsCard
           Header="Opacidade e intensidade"
-          Description="Curva da tinta: Blur usa 15% a 90% (difusão 80%, sem borda); Acrylic usa 8% a 55% (difusão 20%, borda superior de 1px)."
+          Description="Escala proporcional a partir de 0% (apenas desfoque puro): Blur usa TintOpacity até 0.65 e TintLuminosityOpacity até 0.55 (sem borda); Acrylic usa TintOpacity até 0.45 e TintLuminosityOpacity até 0.18 (borda superior de 1px)."
           CornerRadius="8">
           <controls:SettingsCard.HeaderIcon>
             <FontIcon Glyph="&#xE706;" />

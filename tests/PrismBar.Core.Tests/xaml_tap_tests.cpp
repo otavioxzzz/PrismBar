@@ -59,49 +59,74 @@ TEST_CASE("Tap style packing masks RGB to 24 bits and clamps opacity") {
     }
 }
 
-TEST_CASE("Blur optical recipe uses dense matte luminosity, strong tint and no stroke") {
+TEST_CASE("Optical recipes scale proportionally from zero opacity") {
+    for (const FillMode mode : {FillMode::Blur, FillMode::Acrylic}) {
+        const OpticalRecipe atZero = ComputeOpticalRecipe(mode, 0.0);
+        REQUIRE(atZero.tintOpacity == 0.0);
+        REQUIRE(atZero.tintLuminosityOpacity == 0.0);
+
+        const OpticalRecipe negative = ComputeOpticalRecipe(mode, -0.5);
+        REQUIRE(negative.tintOpacity == 0.0);
+        REQUIRE(negative.tintLuminosityOpacity == 0.0);
+
+        const OpticalRecipe nanRecipe =
+            ComputeOpticalRecipe(mode, std::numeric_limits<double>::quiet_NaN());
+        REQUIRE(nanRecipe.tintOpacity == 0.0);
+        REQUIRE(nanRecipe.tintLuminosityOpacity == 0.0);
+    }
+}
+
+TEST_CASE("Blur optical recipe scales progressively to a velvety matte with no stroke") {
     const OpticalRecipe atZero = ComputeOpticalRecipe(FillMode::Blur, 0.0);
-    REQUIRE(std::abs(atZero.tintOpacity - 0.15) <= 1e-9);
-    REQUIRE(std::abs(atZero.tintLuminosityOpacity - 0.80) <= 1e-9);
+    REQUIRE(atZero.tintOpacity == 0.0);
+    REQUIRE(atZero.tintLuminosityOpacity == 0.0);
     REQUIRE_FALSE(atZero.usesStroke);
 
+    const OpticalRecipe atQuarter = ComputeOpticalRecipe(FillMode::Blur, 0.25);
+    REQUIRE(std::abs(atQuarter.tintOpacity - 0.1625) <= 1e-9);
+    REQUIRE(std::abs(atQuarter.tintLuminosityOpacity - 0.1375) <= 1e-9);
+
     const OpticalRecipe midpoint = ComputeOpticalRecipe(FillMode::Blur, 0.5);
-    REQUIRE(std::abs(midpoint.tintOpacity - 0.525) <= 1e-9);
-    REQUIRE(std::abs(midpoint.tintLuminosityOpacity - 0.80) <= 1e-9);
+    REQUIRE(std::abs(midpoint.tintOpacity - 0.325) <= 1e-9);
+    REQUIRE(std::abs(midpoint.tintLuminosityOpacity - 0.275) <= 1e-9);
+    REQUIRE_FALSE(midpoint.usesStroke);
 
     const OpticalRecipe atOne = ComputeOpticalRecipe(FillMode::Blur, 1.0);
-    REQUIRE(std::abs(atOne.tintOpacity - 0.90) <= 1e-9);
-    REQUIRE(std::abs(atOne.tintLuminosityOpacity - 0.80) <= 1e-9);
+    REQUIRE(std::abs(atOne.tintOpacity - 0.65) <= 1e-9);
+    REQUIRE(std::abs(atOne.tintLuminosityOpacity - 0.55) <= 1e-9);
     REQUIRE_FALSE(atOne.usesStroke);
 
     const OpticalRecipe outOfRange = ComputeOpticalRecipe(FillMode::Blur, 4.0);
-    REQUIRE(std::abs(outOfRange.tintOpacity - 0.90) <= 1e-9);
-
-    const OpticalRecipe nanRecipe =
-        ComputeOpticalRecipe(FillMode::Blur, std::numeric_limits<double>::quiet_NaN());
-    REQUIRE(std::abs(nanRecipe.tintOpacity - 0.15) <= 1e-9);
+    REQUIRE(std::abs(outOfRange.tintOpacity - 0.65) <= 1e-9);
+    REQUIRE(std::abs(outOfRange.tintLuminosityOpacity - 0.55) <= 1e-9);
 }
 
-TEST_CASE("Acrylic optical recipe uses translucent luminosity, light tint and stroke") {
+TEST_CASE("Acrylic optical recipe scales progressively while keeping crystalline stroke") {
     const OpticalRecipe atZero = ComputeOpticalRecipe(FillMode::Acrylic, 0.0);
-    REQUIRE(std::abs(atZero.tintOpacity - 0.08) <= 1e-9);
-    REQUIRE(std::abs(atZero.tintLuminosityOpacity - 0.20) <= 1e-9);
+    REQUIRE(atZero.tintOpacity == 0.0);
+    REQUIRE(atZero.tintLuminosityOpacity == 0.0);
     REQUIRE(atZero.usesStroke);
 
     const OpticalRecipe midpoint = ComputeOpticalRecipe(FillMode::Acrylic, 0.5);
-    REQUIRE(std::abs(midpoint.tintOpacity - 0.315) <= 1e-9);
-    REQUIRE(std::abs(midpoint.tintLuminosityOpacity - 0.20) <= 1e-9);
+    REQUIRE(std::abs(midpoint.tintOpacity - 0.225) <= 1e-9);
+    REQUIRE(std::abs(midpoint.tintLuminosityOpacity - 0.09) <= 1e-9);
+    REQUIRE(midpoint.usesStroke);
 
     const OpticalRecipe atOne = ComputeOpticalRecipe(FillMode::Acrylic, 1.0);
-    REQUIRE(std::abs(atOne.tintOpacity - 0.55) <= 1e-9);
-    REQUIRE(std::abs(atOne.tintLuminosityOpacity - 0.20) <= 1e-9);
+    REQUIRE(std::abs(atOne.tintOpacity - 0.45) <= 1e-9);
+    REQUIRE(std::abs(atOne.tintLuminosityOpacity - 0.18) <= 1e-9);
     REQUIRE(atOne.usesStroke);
 
     for (const double slider : {0.0, 0.5, 1.0}) {
         const OpticalRecipe blur = ComputeOpticalRecipe(FillMode::Blur, slider);
         const OpticalRecipe acrylic = ComputeOpticalRecipe(FillMode::Acrylic, slider);
-        REQUIRE(blur.tintOpacity > acrylic.tintOpacity);
-        REQUIRE(blur.tintLuminosityOpacity > acrylic.tintLuminosityOpacity);
+        if (slider == 0.0) {
+            REQUIRE(blur.tintOpacity == acrylic.tintOpacity);
+            REQUIRE(blur.tintLuminosityOpacity == acrylic.tintLuminosityOpacity);
+        } else {
+            REQUIRE(blur.tintOpacity > acrylic.tintOpacity);
+            REQUIRE(blur.tintLuminosityOpacity > acrylic.tintLuminosityOpacity);
+        }
         REQUIRE_FALSE(blur.usesStroke);
         REQUIRE(acrylic.usesStroke);
     }
@@ -118,10 +143,12 @@ TEST_CASE("Acrylic stroke contrasts with tint brightness") {
 }
 
 TEST_CASE("Fallback alpha follows effective tint opacity") {
-    REQUIRE(ComputeFallbackAlpha(FillMode::Blur, 0.15) == 38);
-    REQUIRE(ComputeFallbackAlpha(FillMode::Blur, 0.90) == 230);
-    REQUIRE(ComputeFallbackAlpha(FillMode::Acrylic, 0.08) == 0x80);
-    REQUIRE(ComputeFallbackAlpha(FillMode::Acrylic, 0.55) == 140);
+    REQUIRE(ComputeFallbackAlpha(FillMode::Blur, 0.0) == 0);
+    REQUIRE(ComputeFallbackAlpha(FillMode::Acrylic, 0.0) == 0);
+    REQUIRE(ComputeFallbackAlpha(FillMode::Blur, 0.325) == 83);
+    REQUIRE(ComputeFallbackAlpha(FillMode::Blur, 0.65) == 166);
+    REQUIRE(ComputeFallbackAlpha(FillMode::Acrylic, 0.225) == 57);
+    REQUIRE(ComputeFallbackAlpha(FillMode::Acrylic, 0.45) == 115);
     REQUIRE(ComputeFallbackAlpha(FillMode::Clear, 0.90) == 0);
 }
 

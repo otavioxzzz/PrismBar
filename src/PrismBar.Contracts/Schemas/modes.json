@@ -18,14 +18,14 @@
     {
       "id": "blur",
       "displayName": "Blur",
-      "description": "Fosco sólido e aveludado: AcrylicBrush com BackgroundSource::Backdrop, difusão alta (TintLuminosityOpacity 0.80) para bloquear o excesso de luz do papel de parede, tinta forte (TintOpacity 0.15 a 0.90) e BackgroundStroke transparente (sem borda).",
+      "description": "Fosco colorido progressivo: AcrylicBrush com BackgroundSource::Backdrop e escala proporcional a partir de zero (0% = desfoque puro), com TintOpacity 0.00 a 0.65 e TintLuminosityOpacity 0.00 a 0.55 conforme a opacidade, além de BackgroundStroke transparente (sem borda).",
       "usesXamlDiagnostics": true,
       "supportsTint": true
     },
     {
       "id": "acrylic",
       "displayName": "Acrylic",
-      "description": "Vidro cristalino translúcido: AcrylicBrush com BackgroundSource::Backdrop, difusão baixa (TintLuminosityOpacity 0.20) para deixar as cores do papel de parede vivas, tinta leve (TintOpacity 0.08 a 0.55) e BackgroundStroke superior iluminado de 1px conforme o brilho da tinta.",
+      "description": "Vidro cristalino: AcrylicBrush com BackgroundSource::Backdrop e escala proporcional a partir de zero (0% = desfoque puro), com TintOpacity 0.00 a 0.45 e TintLuminosityOpacity 0.00 a 0.18 conforme a opacidade, mantendo BackgroundStroke superior iluminado de 1px conforme o brilho da tinta.",
       "usesXamlDiagnostics": true,
       "supportsTint": true
     }

@@ -12,12 +12,10 @@ namespace PrismBar.App.Views;
 public sealed partial class AppearancePage : Page
 {
     // Keep these recipes in sync with src/PrismBar.Core/xaml_tap/xaml_tap_protocol.h.
-    private const double BlurTintOpacityMin = 0.15;
-    private const double BlurTintOpacityMax = 0.90;
-    private const double BlurTintLuminosityOpacity = 0.80;
-    private const double AcrylicTintOpacityMin = 0.08;
-    private const double AcrylicTintOpacityMax = 0.55;
-    private const double AcrylicTintLuminosityOpacity = 0.20;
+    private const double BlurTintOpacityScale = 0.65;
+    private const double BlurTintLuminosityOpacityScale = 0.55;
+    private const double AcrylicTintOpacityScale = 0.45;
+    private const double AcrylicTintLuminosityOpacityScale = 0.18;
     private const byte AcrylicStrokeAlpha = 0x24;
 
     private MainViewModel? _subscribedViewModel;
@@ -100,17 +98,13 @@ public sealed partial class AppearancePage : Page
             PrismModeIds.Blur => CreateAcrylicBrush(
                 tint,
                 opacity,
-                BlurTintOpacityMin,
-                BlurTintOpacityMax,
-                BlurTintLuminosityOpacity,
-                minimumFallbackAlpha: 0),
+                BlurTintOpacityScale,
+                BlurTintLuminosityOpacityScale),
             PrismModeIds.Acrylic => CreateAcrylicBrush(
                 tint,
                 opacity,
-                AcrylicTintOpacityMin,
-                AcrylicTintOpacityMax,
-                AcrylicTintLuminosityOpacity,
-                minimumFallbackAlpha: 0x80),
+                AcrylicTintOpacityScale,
+                AcrylicTintLuminosityOpacityScale),
             _ => new SolidColorBrush(ColorHex.FromArgb(0xCC, 0x20, 0x20, 0x20)),
         };
     }
@@ -118,21 +112,19 @@ public sealed partial class AppearancePage : Page
     private static AcrylicBrush CreateAcrylicBrush(
         Color tint,
         double sliderOpacity,
-        double tintOpacityMin,
-        double tintOpacityMax,
-        double tintLuminosityOpacity,
-        int minimumFallbackAlpha)
+        double tintOpacityScale,
+        double tintLuminosityOpacityScale)
     {
-        var slider = Math.Clamp(sliderOpacity, 0.0, 1.0);
-        var effectiveOpacity = tintOpacityMin + ((tintOpacityMax - tintOpacityMin) * slider);
-        var computedFallbackAlpha = (int)Math.Round(effectiveOpacity * 255.0, MidpointRounding.AwayFromZero);
-        var fallbackAlpha = (byte)Math.Max(minimumFallbackAlpha, computedFallbackAlpha);
+        var slider = double.IsFinite(sliderOpacity) ? Math.Clamp(sliderOpacity, 0.0, 1.0) : 0.0;
+        var effectiveOpacity = slider * tintOpacityScale;
+        var effectiveLuminosityOpacity = slider * tintLuminosityOpacityScale;
+        var fallbackAlpha = (byte)Math.Round(effectiveOpacity * 255.0, MidpointRounding.AwayFromZero);
 
         return new AcrylicBrush
         {
             TintColor = ColorHex.FromArgb(255, tint.R, tint.G, tint.B),
             TintOpacity = effectiveOpacity,
-            TintLuminosityOpacity = tintLuminosityOpacity,
+            TintLuminosityOpacity = effectiveLuminosityOpacity,
             FallbackColor = ColorHex.FromArgb(fallbackAlpha, tint.R, tint.G, tint.B),
         };
     }

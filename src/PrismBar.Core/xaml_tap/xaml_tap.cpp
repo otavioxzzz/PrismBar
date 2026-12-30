@@ -3,10 +3,10 @@
 // Injected into explorer.exe through a thread-specific WH_CALLWNDPROC hook on a
 // taskbar UI thread. It initializes XAML Diagnostics as a Tool Adapter Plugin
 // (TAP), watches the taskbar visual tree for BackgroundFill/BackgroundStroke,
-// applies transparent SolidColorBrush (Clear), calibrated AcrylicBrush recipes
-// with BackgroundSource::Backdrop (Blur = solid matte/velvety with strong tint
-// and no stroke, Acrylic = translucent crystalline glass with a 1px illuminated
-// top stroke), and temporarily blocks Explorer's own
+// applies transparent SolidColorBrush (Clear), proportional AcrylicBrush
+// recipes with BackgroundSource::Backdrop that scale from zero (Blur =
+// progressive colored matte with no stroke, Acrylic = crystalline glass with a
+// 1px illuminated top stroke), and temporarily blocks Explorer's own
 // SetWindowCompositionAttribute calls while an effect is active.
 //
 // Design notes are based on the public XAML Diagnostics TAP pattern (notably

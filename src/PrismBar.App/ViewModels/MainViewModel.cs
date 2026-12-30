@@ -527,14 +527,14 @@ public sealed partial class MainViewModel : ObservableObject
             new ModeOption(
                 PrismModeIds.Blur,
                 "Blur",
-                "Fosco sólido e aveludado: difusão alta (80%) bloqueia o excesso de luz do papel de parede, tinta forte (15% a 90%) e sem borda de vidro.",
+                "Fosco colorido progressivo: em 0% mostra apenas o desfoque puro; a tinta chega a 65% e o efeito aveludado a 55% conforme a intensidade, sem borda.",
                 wallpaper,
                 new SolidColorBrush(ColorHex.FromArgb(0xE6, 0x20, 0x20, 0x20)),
                 SelectMode),
             new ModeOption(
                 PrismModeIds.Acrylic,
                 "Acrylic",
-                "Vidro cristalino translúcido: difusão baixa (20%) preserva as cores vivas do papel de parede, tinta leve (8% a 55%) e borda superior iluminada.",
+                "Vidro cristalino: em 0% mostra apenas o desfoque puro; a tinta chega a 45% e o brilho cristalino a 18% conforme a intensidade, com borda superior iluminada de 1px.",
                 wallpaper,
                 new SolidColorBrush(ColorHex.FromArgb(0x99, 0x6C, 0x4C, 0xE0)),
                 SelectMode),
