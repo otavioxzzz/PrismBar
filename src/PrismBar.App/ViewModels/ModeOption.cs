@@ -13,15 +13,18 @@ public sealed partial class ModeOption : ObservableObject
         string description,
         Brush previewBackground,
         Brush previewTaskbar,
-        Action<string> select)
+        Action<string> select,
+        Func<string, Task> quickApply)
     {
         ArgumentNullException.ThrowIfNull(select);
+        ArgumentNullException.ThrowIfNull(quickApply);
         Id = id;
         DisplayName = displayName;
         Description = description;
         PreviewBackground = previewBackground;
         PreviewTaskbar = previewTaskbar;
         SelectCommand = new RelayCommand(() => select(Id));
+        QuickApplyCommand = new AsyncRelayCommand(() => quickApply(Id));
     }
 
     public string Id { get; }
@@ -67,6 +70,8 @@ public sealed partial class ModeOption : ObservableObject
     public Visibility PreviewTaskbarPillVisibility { get; init; } = Visibility.Collapsed;
 
     public IRelayCommand SelectCommand { get; }
+
+    public IAsyncRelayCommand QuickApplyCommand { get; }
 
     [ObservableProperty]
     private bool _isSelected;

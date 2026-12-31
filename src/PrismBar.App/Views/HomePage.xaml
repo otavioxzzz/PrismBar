@@ -1,0 +1,497 @@
+<Page
+  x:Class="PrismBar.App.Views.HomePage"
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:controls="using:CommunityToolkit.WinUI.Controls"
+  xmlns:vm="using:PrismBar.App.ViewModels"
+  Background="Transparent">
+
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+
+    <Grid Padding="36,24,36,12" ColumnSpacing="16">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+
+      <TextBlock
+        Text="Início"
+        Style="{StaticResource TitleTextBlockStyle}"
+        VerticalAlignment="Center" />
+
+      <ProgressRing
+        Grid.Column="1"
+        Width="20"
+        Height="20"
+        Margin="0,0,4,0"
+        VerticalAlignment="Center"
+        IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
+    </Grid>
+
+    <ScrollViewer
+      Grid.Row="1"
+      HorizontalScrollBarVisibility="Disabled"
+      VerticalScrollBarVisibility="Auto"
+      IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}">
+      <StackPanel
+        Margin="36,4,36,36"
+        MaxWidth="1000"
+        Spacing="4">
+
+        <!--  Main status banner: app identity, active mode, native engine/XAML bridge and primary actions  -->
+        <Border
+          Margin="0,0,0,12"
+          Style="{StaticResource SettingsCardBorderStyle}">
+          <StackPanel Spacing="16">
+            <Grid ColumnSpacing="16">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <Border
+                Width="64"
+                Height="64"
+                VerticalAlignment="Center"
+                Background="{ThemeResource ControlFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="12">
+                <Image
+                  Width="40"
+                  Height="40"
+                  HorizontalAlignment="Center"
+                  VerticalAlignment="Center"
+                  Source="ms-appx:///Assets/PrismBar.png" />
+              </Border>
+              <StackPanel
+                Grid.Column="1"
+                VerticalAlignment="Center"
+                Spacing="2">
+                <TextBlock
+                  Text="PrismBar"
+                  FontSize="22"
+                  FontWeight="SemiBold" />
+                <TextBlock
+                  Text="Sua barra de tarefas com o visual que combina com você."
+                  TextWrapping="Wrap"
+                  Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+              </StackPanel>
+            </Grid>
+
+            <Grid ColumnSpacing="12">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+
+              <Border
+                Grid.Column="0"
+                Padding="14,12"
+                Background="{ThemeResource ControlFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8">
+                <StackPanel Spacing="4">
+                  <TextBlock
+                    Text="Modo ativo"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                  <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="Auto" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon
+                      Glyph="&#xE790;"
+                      FontSize="14"
+                      Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                      VerticalAlignment="Center" />
+                    <TextBlock
+                      Grid.Column="1"
+                      Text="{x:Bind ViewModel.ActiveModeText, Mode=OneWay}"
+                      Style="{StaticResource BodyStrongTextBlockStyle}"
+                      TextTrimming="CharacterEllipsis"
+                      VerticalAlignment="Center" />
+                  </Grid>
+                </StackPanel>
+              </Border>
+
+              <Border
+                Grid.Column="1"
+                Padding="14,12"
+                Background="{ThemeResource ControlFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8">
+                <StackPanel Spacing="6">
+                  <TextBlock
+                    Text="Motor C++ e ponte XAML"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                  <Grid ColumnSpacing="8" RowSpacing="4">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                      <RowDefinition Height="Auto" />
+                      <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <TextBlock
+                      Text="Motor nativo"
+                      FontSize="12"
+                      VerticalAlignment="Center"
+                      Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <Grid Grid.Column="1">
+                      <Border
+                        Padding="8,3"
+                        Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}"
+                        CornerRadius="10"
+                        ToolTipService.ToolTip="{x:Bind ViewModel.EngineStatusDetail, Mode=OneWay}"
+                        Visibility="{x:Bind ViewModel.EngineAvailableVisibility, Mode=OneWay}">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                          <Ellipse
+                            Width="7"
+                            Height="7"
+                            VerticalAlignment="Center"
+                            Fill="{ThemeResource SystemFillColorSuccessBrush}" />
+                          <TextBlock
+                            Text="Em execução"
+                            FontSize="11"
+                            Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
+                        </StackPanel>
+                      </Border>
+                      <Border
+                        Padding="8,3"
+                        Background="{ThemeResource SystemFillColorCriticalBackgroundBrush}"
+                        CornerRadius="10"
+                        ToolTipService.ToolTip="{x:Bind ViewModel.EngineStatusDetail, Mode=OneWay}"
+                        Visibility="{x:Bind ViewModel.EngineUnavailableVisibility, Mode=OneWay}">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                          <Ellipse
+                            Width="7"
+                            Height="7"
+                            VerticalAlignment="Center"
+                            Fill="{ThemeResource SystemFillColorCriticalBrush}" />
+                          <TextBlock
+                            Text="Indisponível"
+                            FontSize="11"
+                            Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+                        </StackPanel>
+                      </Border>
+                    </Grid>
+
+                    <TextBlock
+                      Grid.Row="1"
+                      Text="Ponte XAML"
+                      FontSize="12"
+                      VerticalAlignment="Center"
+                      Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <Grid Grid.Row="1" Grid.Column="1">
+                      <Border
+                        Padding="8,3"
+                        Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}"
+                        CornerRadius="10"
+                        ToolTipService.ToolTip="{x:Bind ViewModel.XamlBridgeStatusDetail, Mode=OneWay}"
+                        Visibility="{x:Bind ViewModel.XamlBridgeAvailableVisibility, Mode=OneWay}">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                          <Ellipse
+                            Width="7"
+                            Height="7"
+                            VerticalAlignment="Center"
+                            Fill="{ThemeResource SystemFillColorSuccessBrush}" />
+                          <TextBlock
+                            Text="Conectada"
+                            FontSize="11"
+                            Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
+                        </StackPanel>
+                      </Border>
+                      <Border
+                        Padding="8,3"
+                        Background="{ThemeResource SystemFillColorCautionBackgroundBrush}"
+                        CornerRadius="10"
+                        ToolTipService.ToolTip="{x:Bind ViewModel.XamlBridgeStatusDetail, Mode=OneWay}"
+                        Visibility="{x:Bind ViewModel.XamlBridgeFallbackVisibility, Mode=OneWay}">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                          <Ellipse
+                            Width="7"
+                            Height="7"
+                            VerticalAlignment="Center"
+                            Fill="{ThemeResource SystemFillColorCautionBrush}" />
+                          <TextBlock
+                            Text="Fallback DWM"
+                            FontSize="11"
+                            Foreground="{ThemeResource SystemFillColorCautionBrush}" />
+                        </StackPanel>
+                      </Border>
+                    </Grid>
+                  </Grid>
+                </StackPanel>
+              </Border>
+            </Grid>
+
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button
+                Style="{StaticResource AccentButtonStyle}"
+                Command="{x:Bind ViewModel.NavigateCommand}"
+                CommandParameter="appearance"
+                AutomationProperties.Name="Configurar Aparência">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <FontIcon Glyph="&#xE790;" FontSize="14" />
+                  <TextBlock Text="Configurar Aparência" />
+                </StackPanel>
+              </Button>
+              <Button
+                Command="{x:Bind ViewModel.RestoreCommand}"
+                AutomationProperties.Name="Restaurar barra">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <FontIcon Glyph="&#xE7A7;" FontSize="14" />
+                  <TextBlock Text="Restaurar Barra" />
+                </StackPanel>
+              </Button>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <TextBlock
+          Margin="2,12,0,8"
+          Text="Atalhos rápidos de modo"
+          Style="{StaticResource BodyStrongTextBlockStyle}" />
+
+        <controls:SettingsCard
+          Header="Aplicar em um clique"
+          Description="Alterne entre os modos principais direto da tela inicial. O modo escolhido é aplicado e salvo imediatamente."
+          ContentAlignment="Vertical"
+          CornerRadius="8">
+          <controls:SettingsCard.HeaderIcon>
+            <FontIcon Glyph="&#xE945;" />
+          </controls:SettingsCard.HeaderIcon>
+          <ItemsRepeater ItemsSource="{x:Bind ViewModel.QuickModes}">
+            <ItemsRepeater.Layout>
+              <UniformGridLayout
+                Orientation="Horizontal"
+                MinItemWidth="150"
+                MinItemHeight="84"
+                MinColumnSpacing="8"
+                MinRowSpacing="8"
+                ItemsStretch="Fill" />
+            </ItemsRepeater.Layout>
+            <ItemsRepeater.ItemTemplate>
+              <DataTemplate x:DataType="vm:ModeOption">
+                <Button
+                  HorizontalAlignment="Stretch"
+                  HorizontalContentAlignment="Stretch"
+                  VerticalAlignment="Stretch"
+                  Padding="12"
+                  Background="{ThemeResource ControlFillColorDefaultBrush}"
+                  BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                  BorderThickness="1"
+                  CornerRadius="6"
+                  Command="{x:Bind QuickApplyCommand}"
+                  ToolTipService.ToolTip="{x:Bind Description}"
+                  AutomationProperties.Name="{x:Bind DisplayName}"
+                  AutomationProperties.HelpText="{x:Bind Description}">
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="Auto" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Border
+                      Width="46"
+                      Height="34"
+                      Margin="0,1,10,0"
+                      VerticalAlignment="Top"
+                      Background="{x:Bind PreviewBackground}"
+                      CornerRadius="6">
+                      <Grid
+                        Height="{x:Bind PreviewTaskbarHeight}"
+                        Margin="{x:Bind PreviewTaskbarMargin}"
+                        HorizontalAlignment="{x:Bind PreviewTaskbarAlignment}"
+                        VerticalAlignment="Bottom">
+                        <Border
+                          Background="{x:Bind PreviewTaskbar}"
+                          BorderBrush="{x:Bind PreviewTaskbarBorder}"
+                          BorderThickness="{x:Bind PreviewTaskbarBorderThickness}"
+                          CornerRadius="{x:Bind PreviewTaskbarCornerRadius}" />
+                        <Border
+                          Margin="{x:Bind PreviewTaskbarBevelMargin}"
+                          Background="{x:Bind PreviewTaskbarBevel}"
+                          BorderBrush="{x:Bind PreviewTaskbarBevelBorder}"
+                          BorderThickness="{x:Bind PreviewTaskbarBevelThickness}"
+                          CornerRadius="{x:Bind PreviewTaskbarBevelCornerRadius}"
+                          IsHitTestVisible="False" />
+                        <Border
+                          Width="12"
+                          Height="8"
+                          Margin="4,0,0,0"
+                          HorizontalAlignment="Left"
+                          VerticalAlignment="Center"
+                          Background="{x:Bind PreviewTaskbarPill}"
+                          BorderBrush="{x:Bind PreviewTaskbarPillBorder}"
+                          BorderThickness="{x:Bind PreviewTaskbarPillBorderThickness}"
+                          CornerRadius="4"
+                          IsHitTestVisible="False"
+                          Visibility="{x:Bind PreviewTaskbarPillVisibility}">
+                          <Border
+                            Background="{x:Bind PreviewTaskbarPillGlow}"
+                            CornerRadius="2.85"
+                            IsHitTestVisible="False" />
+                        </Border>
+                      </Grid>
+                    </Border>
+                    <StackPanel
+                      Grid.Column="1"
+                      Spacing="1"
+                      VerticalAlignment="Center">
+                      <TextBlock
+                        Text="{x:Bind DisplayName}"
+                        TextWrapping="Wrap"
+                        Style="{StaticResource BodyStrongTextBlockStyle}" />
+                      <TextBlock
+                        Text="Clique para aplicar"
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                    <Border
+                      Grid.ColumnSpan="2"
+                      Margin="-12"
+                      BorderBrush="{ThemeResource AccentFillColorDefaultBrush}"
+                      BorderThickness="2"
+                      CornerRadius="5"
+                      IsHitTestVisible="False"
+                      Visibility="{x:Bind SelectionBorderVisibility, Mode=OneWay}" />
+                    <Border
+                      Grid.ColumnSpan="2"
+                      Width="18"
+                      Height="18"
+                      Margin="0,-6,-6,0"
+                      HorizontalAlignment="Right"
+                      VerticalAlignment="Top"
+                      Background="{ThemeResource AccentFillColorDefaultBrush}"
+                      CornerRadius="9"
+                      IsHitTestVisible="False"
+                      Visibility="{x:Bind SelectionBorderVisibility, Mode=OneWay}">
+                      <FontIcon
+                        Glyph="&#xE73E;"
+                        FontSize="10"
+                        Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                    </Border>
+                  </Grid>
+                </Button>
+              </DataTemplate>
+            </ItemsRepeater.ItemTemplate>
+          </ItemsRepeater>
+        </controls:SettingsCard>
+
+        <TextBlock
+          Margin="2,20,0,8"
+          Text="Resumo do sistema"
+          Style="{StaticResource BodyStrongTextBlockStyle}" />
+
+        <Grid ColumnSpacing="12">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+
+          <Border
+            Grid.Column="0"
+            Padding="16"
+            Style="{StaticResource SettingsCardBorderStyle}">
+            <StackPanel Spacing="8">
+              <Border
+                Width="32"
+                Height="32"
+                HorizontalAlignment="Left"
+                Background="{ThemeResource ControlFillColorDefaultBrush}"
+                CornerRadius="8">
+                <FontIcon
+                  Glyph="&#xE8FC;"
+                  FontSize="15"
+                  HorizontalAlignment="Center"
+                  VerticalAlignment="Center" />
+              </Border>
+              <TextBlock
+                Text="Ativo na bandeja"
+                Style="{StaticResource BodyStrongTextBlockStyle}" />
+              <TextBlock
+                Text="Feche a janela no X: o PrismBar continua residente na bandeja do sistema com o efeito ativo."
+                TextWrapping="Wrap"
+                Style="{StaticResource CaptionTextBlockStyle}"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </StackPanel>
+          </Border>
+
+          <Border
+            Grid.Column="1"
+            Padding="16"
+            Style="{StaticResource SettingsCardBorderStyle}">
+            <StackPanel Spacing="8">
+              <Border
+                Width="32"
+                Height="32"
+                HorizontalAlignment="Left"
+                Background="{ThemeResource ControlFillColorDefaultBrush}"
+                CornerRadius="8">
+                <FontIcon
+                  Glyph="&#xE945;"
+                  FontSize="15"
+                  HorizontalAlignment="Center"
+                  VerticalAlignment="Center" />
+              </Border>
+              <TextBlock
+                Text="Baixo consumo de RAM"
+                Style="{StaticResource BodyStrongTextBlockStyle}" />
+              <TextBlock
+                Text="Ao fechar a janela, a interface WinUI 3 é liberada da RAM enquanto o motor C++ mantém o efeito ativo."
+                TextWrapping="Wrap"
+                Style="{StaticResource CaptionTextBlockStyle}"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </StackPanel>
+          </Border>
+
+          <Border
+            Grid.Column="2"
+            Padding="16"
+            Style="{StaticResource SettingsCardBorderStyle}">
+            <StackPanel Spacing="8">
+              <Border
+                Width="32"
+                Height="32"
+                HorizontalAlignment="Left"
+                Background="{ThemeResource ControlFillColorDefaultBrush}"
+                CornerRadius="8">
+                <FontIcon
+                  Glyph="&#xE72C;"
+                  FontSize="15"
+                  HorizontalAlignment="Center"
+                  VerticalAlignment="Center" />
+              </Border>
+              <TextBlock
+                Text="Acesso rápido"
+                Style="{StaticResource BodyStrongTextBlockStyle}" />
+              <TextBlock
+                Text="O ícone do prisma perto do relógio reabre as configurações ou oferece o menu rápido com Restaurar taskbar e Sair."
+                TextWrapping="Wrap"
+                Style="{StaticResource CaptionTextBlockStyle}"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </StackPanel>
+          </Border>
+        </Grid>
+
+        <TextBlock
+          Margin="2,12,0,0"
+          Text="Use o menu lateral para navegar entre Início, Aparência, Comportamento, Guia e Sobre; o botão Voltar no topo percorre o histórico."
+          TextWrapping="Wrap"
+          Style="{StaticResource CaptionTextBlockStyle}"
+          Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</Page>

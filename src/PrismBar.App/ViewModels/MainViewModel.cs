@@ -17,6 +17,15 @@ public sealed partial class MainViewModel : ObservableObject
 {
     private const string DefaultTintColor = "#202020";
 
+    private static readonly string[] QuickModeIds =
+    [
+        PrismModeIds.Clear,
+        PrismModeIds.Blur,
+        PrismModeIds.Acrylic,
+        PrismModeIds.LiquidGlassLight,
+        PrismModeIds.LiquidGlassDark,
+    ];
+
     private readonly CoreClient _core;
     private readonly DispatcherQueue _dispatcher;
     private PrismSettings _currentSettings;
@@ -46,6 +55,9 @@ public sealed partial class MainViewModel : ObservableObject
         VersionText = BuildVersionText();
 
         Modes = CreateModes();
+        QuickModes = Modes
+            .Where(mode => QuickModeIds.Contains(mode.Id, StringComparer.Ordinal))
+            .ToArray();
         TintPresets = CreateTintPresets();
 
         ApplySettingsToForm(initialSettings);
@@ -66,7 +78,11 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    public event Action<string>? NavigationRequested;
+
     public IReadOnlyList<ModeOption> Modes { get; }
+
+    public IReadOnlyList<ModeOption> QuickModes { get; }
 
     public IReadOnlyList<TintPresetOption> TintPresets { get; }
 
@@ -323,6 +339,30 @@ public sealed partial class MainViewModel : ObservableObject
     private bool CanApply() => !IsBusy;
 
     private bool CanRestore() => !IsBusy;
+
+    [RelayCommand]
+    private void Navigate(string? destination)
+    {
+        if (string.IsNullOrWhiteSpace(destination))
+        {
+            return;
+        }
+
+        NavigationRequested?.Invoke(destination);
+    }
+
+    private async Task QuickApplyModeAsync(string modeId)
+    {
+        if (IsBusy ||
+            string.IsNullOrWhiteSpace(modeId) ||
+            !IsKnownMode(modeId))
+        {
+            return;
+        }
+
+        SelectedMode = modeId;
+        await ApplyAsync();
+    }
 
     [RelayCommand(CanExecute = nameof(CanApply))]
     private async Task ApplyAsync()
@@ -587,6 +627,8 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void SelectTintPreset(string hex) => SetFormColor(hex);
 
+    private static bool IsKnownMode(string id) => PrismModeIds.All.Contains(id, StringComparer.Ordinal);
+
     private ModeOption[] CreateModes()
     {
         var wallpaper = CreateModePreviewWallpaper();
@@ -598,35 +640,40 @@ public sealed partial class MainViewModel : ObservableObject
                 "Restaura a aparência original da barra de tarefas do Windows.",
                 wallpaper,
                 new SolidColorBrush(ColorHex.FromArgb(0xCC, 0x20, 0x20, 0x20)),
-                SelectMode),
+                SelectMode,
+                QuickApplyModeAsync),
             new ModeOption(
                 PrismModeIds.Clear,
                 "Clear",
                 "Deixa o fundo da barra de tarefas totalmente transparente.",
                 wallpaper,
                 new SolidColorBrush(ColorHex.FromArgb(0x00, 0xFF, 0xFF, 0xFF)),
-                SelectMode),
+                SelectMode,
+                QuickApplyModeAsync),
             new ModeOption(
                 PrismModeIds.Blur,
                 "Blur",
                 "Fosco colorido progressivo: em 0% mostra apenas o desfoque puro; a tinta chega a 65% e o efeito aveludado a 55% conforme a intensidade, sem borda.",
                 wallpaper,
                 new SolidColorBrush(ColorHex.FromArgb(0xE6, 0x20, 0x20, 0x20)),
-                SelectMode),
+                SelectMode,
+                QuickApplyModeAsync),
             new ModeOption(
                 PrismModeIds.Acrylic,
                 "Acrylic",
                 "Vidro cristalino: em 0% mostra apenas o desfoque puro; a tinta chega a 45% e o brilho cristalino a 18% conforme a intensidade, com borda superior iluminada de 1px.",
                 wallpaper,
                 new SolidColorBrush(ColorHex.FromArgb(0x99, 0x6C, 0x4C, 0xE0)),
-                SelectMode),
+                SelectMode,
+                QuickApplyModeAsync),
             new ModeOption(
                 PrismModeIds.LiquidGlassLight,
                 "Liquid Glass (Claro)",
                 "Vidro óptico ultra-transparente: cápsula flutuante com tinta branca #FFFFFF de opacidade mínima (até 6% de TintOpacity e 15% de TintLuminosityOpacity, escalando a partir de 0%) para deixar o wallpaper vivo e colorido. Borda externa orgânica de 1.25 px (#A8FFFFFF no topo, #06FFFFFF nas laterais e #65FFFFFF na base), lente convexa interna (#42FFFFFF no topo até #00FFFFFF), bisel interno sutil de 0.6 px a 1.8 px de recuo, reflexo especular que acompanha o ponteiro, sombra suave de elevação, pílula de cristal interna (#42FFFFFF, borda em gradiente #B8FFFFFF/#38FFFFFF/#75FFFFFF de 1.15 px e brilho superior #30FFFFFF) com mola de ~220 ms e cápsula secundária na bandeja/relógio.",
                 wallpaper,
                 LiquidGlassPreview.CreateFillBrush(PrismModeIds.LiquidGlassLight, 0.65),
-                SelectMode)
+                SelectMode,
+                QuickApplyModeAsync)
             {
                 PreviewTaskbarHeight = 14,
                 PreviewTaskbarMargin = new Thickness(6, 0, 6, 4),
@@ -651,7 +698,8 @@ public sealed partial class MainViewModel : ObservableObject
                 "Vidro óptico ultra-transparente na variante escura: cápsula flutuante com tinta #0B0E14 de opacidade mínima (até 14% de TintOpacity e 18% de TintLuminosityOpacity, escalando a partir de 0%) para deixar o wallpaper vivo e colorido. Borda externa orgânica de 1.25 px (#78FFFFFF no topo, #06FFFFFF nas laterais e #45FFFFFF na base), lente convexa interna (#42FFFFFF no topo até #00FFFFFF), bisel interno sutil de 0.6 px a 1.8 px de recuo, reflexo especular que acompanha o ponteiro, sombra suave de elevação, pílula de cristal interna (#2EFFFFFF, borda em gradiente #B8FFFFFF/#38FFFFFF/#75FFFFFF de 1.15 px e brilho superior #30FFFFFF) com mola de ~220 ms e cápsula secundária na bandeja/relógio.",
                 wallpaper,
                 LiquidGlassPreview.CreateFillBrush(PrismModeIds.LiquidGlassDark, 0.65),
-                SelectMode)
+                SelectMode,
+                QuickApplyModeAsync)
             {
                 PreviewTaskbarHeight = 14,
                 PreviewTaskbarMargin = new Thickness(6, 0, 6, 4),

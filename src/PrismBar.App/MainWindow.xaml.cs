@@ -32,10 +32,13 @@ public sealed partial class MainWindow : Window
             AppWindow.SetIcon(iconPath);
         }
 
-        NavView.SelectedItem = AppearanceNavItem;
+        ViewModel.NavigationRequested += OnNavigationRequested;
+        Closed += OnWindowClosed;
+
+        NavView.SelectedItem = HomeNavItem;
         if (_currentPageTag is null)
         {
-            NavigateTo("appearance");
+            NavigateTo("home");
         }
     }
 
@@ -104,7 +107,20 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        if (string.Equals(tag, _currentPageTag, StringComparison.Ordinal))
+        NavigateToTag(tag);
+    }
+
+    private void OnNavigationRequested(string tag) => NavigateToTag(tag);
+
+    private void OnWindowClosed(object sender, WindowEventArgs args)
+    {
+        ViewModel.NavigationRequested -= OnNavigationRequested;
+        Closed -= OnWindowClosed;
+    }
+
+    private void NavigateToTag(string tag)
+    {
+        if (!IsKnownTag(tag) || string.Equals(tag, _currentPageTag, StringComparison.Ordinal))
         {
             return;
         }
@@ -114,8 +130,22 @@ public sealed partial class MainWindow : Window
             _history.Add(_currentPageTag);
         }
 
+        SelectNavItem(tag);
         NavigateTo(tag);
         UpdateBackButton();
+    }
+
+    private void SelectNavItem(string tag)
+    {
+        _suppressNavigation = true;
+        try
+        {
+            NavView.SelectedItem = FindNavItem(tag);
+        }
+        finally
+        {
+            _suppressNavigation = false;
+        }
     }
 
     private void OnBackButtonClick(object sender, RoutedEventArgs e)
@@ -128,16 +158,7 @@ public sealed partial class MainWindow : Window
         var tag = _history[^1];
         _history.RemoveAt(_history.Count - 1);
 
-        _suppressNavigation = true;
-        try
-        {
-            NavView.SelectedItem = FindNavItem(tag);
-        }
-        finally
-        {
-            _suppressNavigation = false;
-        }
-
+        SelectNavItem(tag);
         NavigateTo(tag);
         UpdateBackButton();
     }
@@ -146,21 +167,29 @@ public sealed partial class MainWindow : Window
     {
         var pageType = tag switch
         {
+            "home" => typeof(HomePage),
             "behavior" => typeof(BehaviorPage),
+            "guide" => typeof(GuidePage),
             "about" => typeof(AboutPage),
-            _ => typeof(AppearancePage),
+            "appearance" => typeof(AppearancePage),
+            _ => typeof(HomePage),
         };
 
         _currentPageTag = tag;
         ContentFrame.Navigate(pageType, ViewModel);
     }
 
-    private NavigationViewItem? FindNavItem(string tag) => tag switch
+    private NavigationViewItem FindNavItem(string tag) => tag switch
     {
+        "home" => HomeNavItem,
         "behavior" => BehaviorNavItem,
+        "guide" => GuideNavItem,
         "about" => AboutNavItem,
         _ => AppearanceNavItem,
     };
+
+    private static bool IsKnownTag(string tag) =>
+        tag is "home" or "appearance" or "behavior" or "guide" or "about";
 
     private void UpdateBackButton() => BackButton.IsEnabled = _history.Count > 0;
 }

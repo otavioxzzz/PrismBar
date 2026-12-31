@@ -88,6 +88,11 @@
       </NavigationView.Resources>
 
       <NavigationView.MenuItems>
+        <NavigationViewItem x:Name="HomeNavItem" Content="Início" Tag="home">
+          <NavigationViewItem.Icon>
+            <FontIcon Glyph="&#xE80F;" />
+          </NavigationViewItem.Icon>
+        </NavigationViewItem>
         <NavigationViewItem x:Name="AppearanceNavItem" Content="Aparência" Tag="appearance">
           <NavigationViewItem.Icon>
             <FontIcon Glyph="&#xE790;" />
@@ -96,6 +101,11 @@
         <NavigationViewItem x:Name="BehaviorNavItem" Content="Comportamento" Tag="behavior">
           <NavigationViewItem.Icon>
             <FontIcon Glyph="&#xE713;" />
+          </NavigationViewItem.Icon>
+        </NavigationViewItem>
+        <NavigationViewItem x:Name="GuideNavItem" Content="Guia" Tag="guide">
+          <NavigationViewItem.Icon>
+            <FontIcon Glyph="&#xE82D;" />
           </NavigationViewItem.Icon>
         </NavigationViewItem>
         <NavigationViewItem x:Name="AboutNavItem" Content="Sobre" Tag="about">
