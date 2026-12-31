@@ -31,13 +31,20 @@ foreach ($relativePath in $requiredFiles) {
     }
 }
 
+$licensePath = Join-Path $repoRoot 'LICENSE'
+if (-not (Test-Path -LiteralPath $licensePath)) {
+    throw "Missing license file '$licensePath'."
+}
+
 New-Item -ItemType Directory -Force -Path $artifactsDirectory | Out-Null
 $packagePath = Join-Path $artifactsDirectory "PrismBar-$Version-$Runtime.zip"
 if (Test-Path -LiteralPath $packagePath) {
     Remove-Item -LiteralPath $packagePath -Force
 }
 
-Compress-Archive -Path (Join-Path $PublishDirectory '*') -DestinationPath $packagePath -CompressionLevel Optimal
+$archivePaths = @(Get-ChildItem -LiteralPath $PublishDirectory | Where-Object { $_.Name -notlike '*.old' } | Select-Object -ExpandProperty FullName)
+$archivePaths += $licensePath
+Compress-Archive -Path $archivePaths -DestinationPath $packagePath -CompressionLevel Optimal
 
 $hash = (Get-FileHash -LiteralPath $packagePath -Algorithm SHA256).Hash.ToLowerInvariant()
 $hashPath = "$packagePath.sha256"

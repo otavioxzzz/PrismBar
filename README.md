@@ -4,6 +4,22 @@ Aplicativo moderno para personalizar a barra de tarefas do Windows com um único
 
 > **Status atual:** a fundação de produção está montada (contratos, motor transacional, IPC tipado, caminho DWM/User32, shell WinUI 3 com bandeja, testes, CI e scripts) e a ponte de XAML Diagnostics para a taskbar XAML do Windows 11 está implementada. O helper `PrismBar.XamlTap.dll` é injetado no processo do Explorer para estilizar `BackgroundFill`/`BackgroundStroke` nos modos **Clear**, **Blur**, **Acrylic** e **Liquid Glass (Claro/Escuro)** — os modos Liquid Glass renderizam uma cápsula flutuante ultra-transparente com borda externa orgânica vertical de `1.25 px` (`#A8FFFFFF`/`#78FFFFFF` no topo, `#06FFFFFF` nas laterais e `#65FFFFFF`/`#45FFFFFF` na base conforme a variante clara/escura, escalada pela Intensidade do Brilho Especular), lente convexa interna (`#42FFFFFF` → `#00FFFFFF`), bisel interno sutil de `0.6 px`, reflexo especular que acompanha o ponteiro, sombra suave em `DropShadow`, pílula de cristal interna com fundo `#42FFFFFF`/`#2EFFFFFF`, borda em gradiente `#B8FFFFFF`/`#38FFFFFF`/`#75FFFFFF` de `1.15 px`, brilho interno superior `#30FFFFFF`, mola amortecida com estado (~400 ms em ticks de ~16 ms a ~60 FPS, stretch elástico de até 6 px proporcional à velocidade, medição de alvo separada do tick e redirecionamento contínuo no meio do movimento, parando em 0,5 px), cápsula secundária na bandeja/relógio e neutralização profunda dos fundos quadrados nativos de `TaskListButton`/`ExperienceToggleButton` (placas `Border`/`Rectangle`/`Grid` com `Opacity = 0`, `BorderThickness = 0` e `FocusVisual*Thickness = 0`, todas restauradas) mantendo ícones e `RunningIndicator` visíveis, animadas sobre uma base DWM transparente. Veja [Estado atual e próximos marcos](#estado-atual-e-próximos-marcos).
 
+## Instalação (GitHub Releases)
+
+As versões públicas gratuitas são publicadas na aba [**Releases**](https://github.com/otavioxzzz/PrismBar/releases) do GitHub para **Windows 11 x64**:
+
+1. Abra a aba **Releases** e baixe o instalador recomendado `PrismBar-0.1.0-win-x64-Setup.exe`.
+2. Execute o instalador: a interface está em português (pt-BR), usa o tema escuro moderno do Windows 11, exibe a licença GPL-3.0, encerra instâncias abertas do `PrismBar.exe` com segurança antes de instalar ou atualizar, instala o aplicativo, cria o atalho no Menu Iniciar e oferece a opção de iniciar o PrismBar ao concluir.
+3. Alternativamente, baixe o pacote portátil `PrismBar-0.1.0-win-x64.zip`, descompacte em qualquer pasta e execute `PrismBar.exe`.
+4. Cada arquivo de download possui um `.sha256` correspondente. Para verificar a integridade no PowerShell:
+
+```powershell
+Get-FileHash .\PrismBar-0.1.0-win-x64-Setup.exe -Algorithm SHA256
+Get-Content .\PrismBar-0.1.0-win-x64-Setup.exe.sha256
+```
+
+Os valores de hash devem ser idênticos. O PrismBar é um aplicativo gratuito e de código aberto, distribuído sob a [GNU General Public License v3.0 (GPL-3.0)](#licença).
+
 ## Visão geral da arquitetura
 
 ```text
@@ -43,9 +59,9 @@ Aplicativo moderno para personalizar a barra de tarefas do Windows com um único
 | `src/PrismBar.Core/xaml_tap` | Helper TAP (`PrismBar.XamlTap.dll`) carregado no Explorer: inicializa XAML Diagnostics, acompanha `BackgroundFill`/`BackgroundStroke` somente no `TaskbarFrame` principal (ignorando miniaturas/flyouts/popups/menus), aplica brushes, renderiza a cápsula flutuante do Liquid Glass com óptica avançada, sombra de composição, reflexo de ponteiro, pílula do ícone ativo com mola amortecida com estado (~400 ms em ticks de ~16 ms a ~60 FPS, stretch elástico de até 6 px por velocidade, alvo separado do tick e redirecionamento contínuo), cápsula da bandeja/relógio e limpeza de artefatos nativos (`LiquidGlassRenderer`/`CapsuleLayout`/`PillLayout`/`SpringCurve`), e intercepta temporariamente `SetWindowCompositionAttribute`. |
 | `src/PrismBar.Contracts` | Fonte da verdade dos contratos: JSON Schemas (`settings`, `modes`, `ipc`), `settings.default.json` e modelos C# tipados. |
 | `tests/` | Testes nativos (Catch2) para settings/migração, registry, engine/rollback, IPC e protocolo do helper TAP; testes .NET (xUnit + JsonSchema.Net) para contratos, schemas e validação. |
-| `installer/` | `build.ps1` (build nativo + testes + publish do App + cópia do Core e do helper TAP) e `package.ps1` (ZIP portátil + SHA-256). |
+| `installer/` | `build.ps1` (build nativo + testes + publish do App + cópia do Core e do helper TAP), `package.ps1` (ZIP portátil + SHA-256), `PrismBar.iss` (instalador Inno Setup em pt-BR com tema escuro nativo do Windows 11) e `package-setup.ps1` (gera o Setup.exe + SHA-256 e instala o Inno Setup via winget quando necessário). |
 | `docs/` | Arquitetura, protocolo IPC e ADR sobre o modelo de aplicativo único com IPC em memória. |
-| `.github/workflows/` | CI no Windows: build/testes nativos, testes de contratos e build do App. |
+| `.github/workflows/` | CI no Windows (build/testes nativos, testes de contratos e build do App) e `release.yml` (build e publicação automática da GitHub Release ao receber tags `v*`). |
 
 ### Fluxo de dados
 
@@ -67,12 +83,14 @@ Aplicativo moderno para personalizar a barra de tarefas do Windows com um único
 ├── CMakePresets.json
 ├── Directory.Build.props
 ├── Directory.Packages.props
+├── LICENSE
 ├── README.md
 ├── global.json
 ├── vcpkg.json
 ├── .github/
 │   └── workflows/
-│       └── ci.yml
+│       ├── ci.yml
+│       └── release.yml
 ├── docs/
 │   ├── architecture.md
 │   ├── ipc-protocol.md
@@ -80,7 +98,9 @@ Aplicativo moderno para personalizar a barra de tarefas do Windows com um único
 │       └── 0001-single-app-in-memory-ipc.md
 ├── installer/
 │   ├── README.md
+│   ├── PrismBar.iss
 │   ├── build.ps1
+│   ├── package-setup.ps1
 │   └── package.ps1
 ├── src/
 │   ├── PrismBar.App/
@@ -124,6 +144,7 @@ Aplicativo moderno para personalizar a barra de tarefas do Windows com um único
 - **vcpkg** com `VCPKG_ROOT` definido (modo manifesto; dependências: `wil`, `nlohmann-json`, `cppwinrt`, `catch2`).
 - **.NET 8 SDK** (`global.json` fixa a linha 8.0.x).
 - **PowerShell 7+** recomendado para os scripts de `installer/` (compatíveis com PowerShell 5.1 quando os comandos externos estão no `PATH`).
+- **Inno Setup 6.6+** (tema escuro nativo do Windows 11; o `package-setup.ps1` instala a versão atual via `winget install JRSoftware.InnoSetup` se não encontrar o `ISCC.exe`).
 
 ## Como compilar e testar
 
@@ -161,10 +182,11 @@ Para executar, `PrismBar.Core.dll` (ou `PRISMBAR_CORE_PATH`) e `PrismBar.XamlTap
 
 ```powershell
 pwsh installer/build.ps1 -Configuration Release
-pwsh installer/package.ps1
+pwsh installer/package.ps1 -Version 0.1.0
+pwsh installer/package-setup.ps1 -Version 0.1.0
 ```
 
-O pacote portátil é gerado em `artifacts/PrismBar-0.1.0-win-x64.zip`, com `.sha256` ao lado.
+O pacote portátil (com o arquivo `LICENSE` incluído) é gerado em `artifacts/PrismBar-0.1.0-win-x64.zip` e o instalador em `artifacts/PrismBar-0.1.0-win-x64-Setup.exe`, cada um com seu arquivo `.sha256` ao lado. O instalador usa Inno Setup em pt-BR com tema escuro nativo do Windows 11, exibe a licença GPL-3.0 e fecha instâncias abertas do PrismBar com segurança antes de instalar ou atualizar. O workflow `.github/workflows/release.yml` executa todo o pipeline automaticamente ao receber uma tag `v*` (por exemplo, `v0.1.0`) e publica a GitHub Release com o instalador, o ZIP portátil e os checksums.
 
 ## Execução e configuração
 
@@ -239,7 +261,11 @@ Limitações conhecidas:
 - O Liquid Glass depende do protocolo XAML TAP versão 3 e do caminho DWM transparente do Windows 11 22H2+ (build 22621+); sem a ponte XAML ele usa o fallback DWM `ACCENT_ENABLE_ACRYLICBLURBEHIND` com a tinta da variante, e em builds anteriores a 22H2 o modo retorna `NotSupported` e faz rollback.
 - Como o helper fica fixado no Explorer até ele reiniciar, uma atualização de `PrismBar.XamlTap.dll` (incluindo a mudança para o protocolo 3) só é carregada depois de reiniciar o `explorer.exe`.
 
-Próximos marcos: assinatura/MSIX ou instalador WiX, suporte XAML dedicado a múltiplas threads de taskbar/monitores secundários e testes de integração com Explorer real em VM.
+Próximos marcos: assinatura Authenticode do executável e do instalador, MSIX, suporte XAML dedicado a múltiplas threads de taskbar/monitores secundários e testes de integração com Explorer real em VM.
+
+## Licença
+
+O PrismBar é software livre e gratuito, distribuído sob a **GNU General Public License v3.0 (GPL-3.0)**. Copyright (C) 2026 otavioxzzz. O texto completo da licença está em [`LICENSE`](LICENSE).
 
 ## Documentação
 

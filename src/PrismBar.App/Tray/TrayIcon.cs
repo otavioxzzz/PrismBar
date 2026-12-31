@@ -12,6 +12,7 @@ namespace PrismBar.App.Tray;
 internal sealed class TrayIcon : IDisposable
 {
     private const uint WmNull = 0x0000;
+    private const uint WmClose = 0x0010;
     private const uint WmTrayIcon = 0x8000 + 1;
     private const uint WmLButtonDblClk = 0x0203;
     private const uint WmRButtonUp = 0x0205;
@@ -222,6 +223,14 @@ internal sealed class TrayIcon : IDisposable
                     // Explorer may still be starting; a later TaskbarCreated or click can recover.
                 }
                 TaskbarCreated?.Invoke(this, EventArgs.Empty);
+                return IntPtr.Zero;
+            }
+
+            if (message == WmClose)
+            {
+                // Allows the installer/updater (and Restart Manager) to request a
+                // graceful exit so AppHost.Shutdown restores the taskbar.
+                ExitRequested?.Invoke(this, EventArgs.Empty);
                 return IntPtr.Zero;
             }
 
