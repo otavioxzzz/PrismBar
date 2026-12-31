@@ -26,7 +26,7 @@
 <p align="center">
   <img src="docs/images/taskbar-liquid-glass.png" alt="Barra de tarefas do Windows 11 com Liquid Glass, cápsula flutuante e pílula ativa" width="100%" />
   <br />
-  <sub><b>Liquid Glass (Escuro) em execução</b> — cápsula flutuante dinâmica, pílula ativa com física de mola e cápsula na bandeja/relógio.</sub>
+  <sub><b>Liquid Glass (Escuro) em execução</b> — cápsula flutuante dinâmica, pílula ativa com física de mola e ícones da bandeja.</sub>
 </p>
 
 ## Destaques e Modos Visuais
