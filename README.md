@@ -1,30 +1,122 @@
+<div align="center">
+
+<img src="src/PrismBar.App/Assets/PrismBar.png" width="96" alt="PrismBar" />
+
 # PrismBar
 
-Aplicativo moderno para personalizar a barra de tarefas do Windows com um único aplicativo WinUI 3 (.NET 8) residente na bandeja do sistema e um motor nativo em C++20. A configuração é tipada em `settings.json`, a comunicação App ↔ Core acontece por IPC em memória e **não existe estrutura legada de Launcher nem arquivos `.ini`**.
+**Personalize a barra de tarefas do Windows 11 com Liquid Glass (estilo iOS), Acrylic, Blur e transparência nativa em C++20 e WinUI 3.**
 
-> **Status atual:** a fundação de produção está montada (contratos, motor transacional, IPC tipado, caminho DWM/User32, shell WinUI 3 com bandeja, testes, CI e scripts) e a ponte de XAML Diagnostics para a taskbar XAML do Windows 11 está implementada. O helper `PrismBar.XamlTap.dll` é injetado no processo do Explorer para estilizar `BackgroundFill`/`BackgroundStroke` nos modos **Clear**, **Blur**, **Acrylic** e **Liquid Glass (Claro/Escuro)** — os modos Liquid Glass renderizam uma cápsula flutuante ultra-transparente com borda externa orgânica vertical de `1.25 px` (`#A8FFFFFF`/`#78FFFFFF` no topo, `#06FFFFFF` nas laterais e `#65FFFFFF`/`#45FFFFFF` na base conforme a variante clara/escura, escalada pela Intensidade do Brilho Especular), lente convexa interna (`#42FFFFFF` → `#00FFFFFF`), bisel interno sutil de `0.6 px`, reflexo especular que acompanha o ponteiro, sombra suave em `DropShadow`, pílula de cristal interna com fundo `#42FFFFFF`/`#2EFFFFFF`, borda em gradiente `#B8FFFFFF`/`#38FFFFFF`/`#75FFFFFF` de `1.15 px`, brilho interno superior `#30FFFFFF`, mola amortecida com estado (~400 ms em ticks de ~16 ms a ~60 FPS, stretch elástico de até 6 px proporcional à velocidade, medição de alvo separada do tick e redirecionamento contínuo no meio do movimento, parando em 0,5 px), cápsula secundária na bandeja/relógio e neutralização profunda dos fundos quadrados nativos de `TaskListButton`/`ExperienceToggleButton` (placas `Border`/`Rectangle`/`Grid` com `Opacity = 0`, `BorderThickness = 0` e `FocusVisual*Thickness = 0`, todas restauradas) mantendo ícones e `RunningIndicator` visíveis, animadas sobre uma base DWM transparente. Veja [Estado atual e próximos marcos](#estado-atual-e-próximos-marcos).
+[![Release](https://img.shields.io/github/v/release/otavioxzzz/PrismBar?style=flat-square&label=Release&color=7C5CFF)](https://github.com/otavioxzzz/PrismBar/releases/latest)
+[![CI Build](https://img.shields.io/github/actions/workflow/status/otavioxzzz/PrismBar/ci.yml?branch=main&style=flat-square&label=CI%20Build)](https://github.com/otavioxzzz/PrismBar/actions/workflows/ci.yml)
+[![License](https://img.shields.io/github/license/otavioxzzz/PrismBar?style=flat-square&label=License&color=3B82F6)](LICENSE)
+[![Platform](https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square&logo=windows11&logoColor=white)](#instalação-rápida)
+[![.NET 8](https://img.shields.io/badge/.NET-8.0-512BD4?style=flat-square&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
+[![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C?style=flat-square&logo=cplusplus&logoColor=white)](https://isocpp.org/)
 
-## Instalação (GitHub Releases)
+[Baixar v0.1.0](https://github.com/otavioxzzz/PrismBar/releases/tag/v0.1.0) · [Recursos](#destaques-e-modos-visuais) · [Instalação](#instalação-rápida) · [Arquitetura](docs/architecture.md) · [Reportar Bug](https://github.com/otavioxzzz/PrismBar/issues/new)
 
-As versões públicas gratuitas são publicadas na aba [**Releases**](https://github.com/otavioxzzz/PrismBar/releases) do GitHub para **Windows 11 x64**:
+</div>
 
-1. Abra a aba **Releases** e baixe o instalador recomendado `PrismBar-0.1.0-win-x64-Setup.exe`.
-2. Execute o instalador: a interface está em português (pt-BR), usa o tema escuro moderno do Windows 11, exibe a licença GPL-3.0, encerra instâncias abertas do `PrismBar.exe` com segurança antes de instalar ou atualizar, instala o aplicativo, cria o atalho no Menu Iniciar e oferece a opção de iniciar o PrismBar ao concluir.
-3. Alternativamente, baixe o pacote portátil `PrismBar-0.1.0-win-x64.zip`, descompacte em qualquer pasta e execute `PrismBar.exe`.
-4. Cada arquivo de download possui um `.sha256` correspondente. Para verificar a integridade no PowerShell:
+<p align="center">
+  <img src="docs/images/ui-appearance.png" alt="Janela de configurações do PrismBar em WinUI 3 na página Aparência" width="760" />
+  <br />
+  <sub><b>Interface Windows 11 Settings</b> — página Aparência com pré-visualização ao vivo do Liquid Glass.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/images/taskbar-liquid-glass.png" alt="Barra de tarefas do Windows 11 com Liquid Glass, cápsula flutuante e pílula ativa" width="100%" />
+  <br />
+  <sub><b>Liquid Glass (Escuro) em execução</b> — cápsula flutuante dinâmica, pílula ativa com física de mola e cápsula na bandeja/relógio.</sub>
+</p>
+
+## Destaques e Modos Visuais
+
+- **Liquid Glass (Claro e Escuro):** cápsula flutuante dinâmica ao redor dos ícones com `RadiusX = RadiusY = Height / 2`, borda externa orgânica vertical de `1.25 px`, lente convexa interna, reflexo especular que acompanha o ponteiro e **bisel duplo 3D** (borda externa + bisel interno sutil de `0.6 px` com stroke diagonal invertido e fundo vertical).
+- **Pílula ativa com física de mola:** o destaque do aplicativo ativo é uma pílula de cristal interna que desliza entre os ícones com mola amortecida com estado (`ζ = 1.0`, `ω = 23 rad/s`, ~400 ms em ticks de ~16 ms a ~60 FPS), stretch elástico de até `6 px` proporcional à velocidade, medição de alvo separada do tick, redirecionamento contínuo e parada em `0,5 px`.
+- **Acabamento do Liquid Glass:** cápsula secundária na bandeja/relógio (`Height = ParentHeight - 4`), sombra suave via `DropShadow` (fallback `ThemeShadow`), neutralização profunda dos fundos quadrados nativos de `TaskListButton`/`ExperienceToggleButton` mantendo ícones e `RunningIndicator` visíveis, e slider de **Intensidade do Brilho Especular** (`0–100%`).
+- **Modos clássicos:** `Clear`, `Blur` (Fosco Colorido Progressivo), `Acrylic` (Vidro Cristalino) e `Default`, com cor da tinta, paleta rápida e opacidade ajustáveis na interface.
+- **Aplicativo único e seguro:** um só `PrismBar.exe` WinUI 3 residente na bandeja, motor nativo C++20 em processo via C ABI, IPC tipado em memória e restauração garantida da taskbar.
+
+| Modo | Visual | Cápsula flutuante | Bisel duplo 3D | Pílula ativa + mola | Tinta / escala por opacidade |
+| --- | --- | --- | --- | --- | --- |
+| **Default** | Aparência original do Windows 11 | — | — | — | — |
+| **Clear** | Fundo totalmente transparente | — | — | — | Suporta cor da tinta |
+| **Blur** | Fosco colorido progressivo | — | — | — | `TintOpacity = opacidade × 0.65` · `TintLuminosityOpacity = opacidade × 0.55` · sem borda |
+| **Acrylic** | Vidro cristalino translúcido | — | — | — | `TintOpacity = opacidade × 0.45` · `TintLuminosityOpacity = opacidade × 0.18` · brilho superior de `1 px` |
+| **Liquid Glass (Claro)** | Vidro óptico ultra-transparente inspirado no iOS | **Sim** — dinâmica, `DropShadow`/`ThemeShadow` | **Sim** — externo `1.25 px` + interno `0.6 px` | **Sim** — pílula `#42FFFFFF`, borda `1.15 px`, brilho superior `#30FFFFFF`, mola amortecida | `#FFFFFF` · `TintOpacity = opacidade × 0.06` · `TintLuminosityOpacity = opacidade × 0.15` |
+| **Liquid Glass (Escuro)** | Vidro óptico ultra-transparente (variante escura) | **Sim** — dinâmica, `DropShadow`/`ThemeShadow` | **Sim** — externo `1.25 px` + interno `0.6 px` | **Sim** — pílula `#2EFFFFFF`, borda `1.15 px`, brilho superior `#30FFFFFF`, mola amortecida | `#0B0E14` · `TintOpacity = opacidade × 0.14` · `TintLuminosityOpacity = opacidade × 0.18` |
+
+<details>
+<summary><b>Receita óptica do Liquid Glass (protocolo XAML TAP v3)</b></summary>
+
+- **Cápsula principal:** largura medida pelos botões visíveis dentro do `TaskbarFrame` com padding de `12 px`, `RadiusX = RadiusY = Height / 2` e sombra suave via `DropShadow` de composição em `SpriteVisual` irmão atrás da cápsula (fallback `ThemeShadow` + `Translation(0, 0, 16)`).
+- **Borda externa orgânica:** `1.25 px` em `LinearGradientBrush` no `Stroke` com 3 paradas — topo `#A8FFFFFF` (claro) / `#78FFFFFF` (escuro), laterais `#06FFFFFF`, base `#65FFFFFF` (claro) / `#45FFFFFF` (escuro) — escalada pela **Intensidade do Brilho Especular** (`liquidGlass.specularIntensity`).
+- **Lente convexa e reflexo:** lente interna `#42FFFFFF → #00FFFFFF` e reflexo especular horizontal que acompanha o ponteiro suavizado sobre o vidro.
+- **Bisel interno:** `0.6 px` em `BackgroundStroke` com recuo de `1.8 px` (`Width/Height - 3.6`), stroke diagonal invertido `#38000000 → #85FFFFFF` e fill vertical `#2AFFFFFF → #18000000`.
+- **Pílula ativa:** fundo `#42FFFFFF` (claro) / `#2EFFFFFF` (escuro), borda em gradiente `#B8FFFFFF`/`#38FFFFFF`/`#75FFFFFF` de `1.15 px`, brilho interno superior `#30FFFFFF` e raio `Height / 2`; identificada pelo estado visual `RunningIndicatorStates` `ActiveRunningIndicator` (fallback `CommonStates` `Active*`).
+- **Mola da pílula:** `PillSpringState` (`pillCurrentLeft`/`pillCurrentWidth`/`pillVelocityLeft`/`pillVelocityWidth` separados de `pillTargetLeft`/`pillTargetWidth`), `ζ = 1.0`, `ω = 23 rad/s`, ~400 ms em ticks de ~16 ms (~60 FPS) na janela de controle top-level oculta com `SetTimer`/`KillTimer` RAII (`SetTimer` pedido a 8 ms; o Windows arredonda `WM_TIMER` para ~15,6 ms no Explorer; integração pelo delta real medido por QPC), stretch horizontal elástico de até `6 px` proporcional à velocidade, redirecionamento suave a partir de posição/velocidade intermediárias, limite de passo de `50 ms` e parada automática quando `|target − current| < 0,5 px` nos dois eixos.
+- **Cápsula da bandeja/relógio:** `Height = ParentHeight - 4`, `Radius = Height / 2`, mesmo material/borda/lente, controlada por `liquidGlass.trayCapsule`.
+- **Neutralização dos fundos nativos:** placas `Border`/`Rectangle`/`Grid` de `TaskListButton` e `ExperienceToggleButton` recebem `Opacity = 0`, `BorderThickness = 0` e `FocusVisualPrimaryThickness`/`FocusVisualSecondaryThickness = 0` (com snapshot e restauração dos valores locais), mantendo ícones/`IconSourceElement`/`ContentPresenter`/`TextBlock`/`RunningIndicator` visíveis (`Opacity = 1.0`) e hover translúcido injetado em `PointerEntered`/`PointerExited`.
+- **Base DWM:** `ACCENT_ENABLE_TRANSPARENTGRADIENT` com flags de host-backdrop (`19`) em Windows 11 22H2+ (build 22621+) para deixar a base transparente sob a cápsula; sem a ponte XAML, o modo usa o fallback DWM `ACCENT_ENABLE_ACRYLICBLURBEHIND`.
+
+</details>
+
+## Instalação Rápida
+
+> **Requisitos:** Windows 11 x64. O modo Liquid Glass depende do Windows 11 22H2+ (build 22621+) para a base DWM transparente; em builds anteriores o modo faz rollback seguro. O aplicativo é autossuficiente (runtime .NET 8 / WinUI 3 incluído no pacote).
+
+<p align="center">
+  <a href="https://github.com/otavioxzzz/PrismBar/releases/download/v0.1.0/PrismBar-0.1.0-win-x64-Setup.exe">
+    <img src="https://img.shields.io/badge/Instalador%20recomendado-Baixar%20Setup.exe-7C5CFF?style=for-the-badge&logo=windows11&logoColor=white" alt="Baixar PrismBar-0.1.0-win-x64-Setup.exe" />
+  </a>
+  <a href="https://github.com/otavioxzzz/PrismBar/releases/download/v0.1.0/PrismBar-0.1.0-win-x64.zip">
+    <img src="https://img.shields.io/badge/Vers%C3%A3o%20port%C3%A1til-Baixar%20.zip-2EA043?style=for-the-badge&logo=windows11&logoColor=white" alt="Baixar PrismBar-0.1.0-win-x64.zip" />
+  </a>
+</p>
+
+1. Baixe o instalador recomendado **[`PrismBar-0.1.0-win-x64-Setup.exe`](https://github.com/otavioxzzz/PrismBar/releases/download/v0.1.0/PrismBar-0.1.0-win-x64-Setup.exe)** (ou acesse a página de [**Releases**](https://github.com/otavioxzzz/PrismBar/releases)).
+2. Execute o instalador: interface em português (pt-BR), **tema escuro moderno do Windows 11**, licença GPL-3.0 exibida na instalação, encerramento seguro de instâncias abertas do `PrismBar.exe` antes de instalar ou atualizar, atalho no Menu Iniciar e opção de iniciar o PrismBar ao concluir.
+3. Alternativamente, baixe a versão portátil **[`PrismBar-0.1.0-win-x64.zip`](https://github.com/otavioxzzz/PrismBar/releases/download/v0.1.0/PrismBar-0.1.0-win-x64.zip)**, descompacte em qualquer pasta e execute `PrismBar.exe` (o `LICENSE` acompanha o pacote).
+4. Verifique a integridade do download: cada arquivo possui um `.sha256` correspondente na release.
+
+**Hashes SHA-256 da v0.1.0:**
+
+| Arquivo | SHA-256 |
+| --- | --- |
+| `PrismBar-0.1.0-win-x64-Setup.exe` | `f61c55898e413ebc15e520438a43c14a576c0b86187eb1623dcb903080878b50` |
+| `PrismBar-0.1.0-win-x64.zip` | `871214de0bacf505ee6fbf6dcedaea5a84ee1ea2ddaa3212b4fe438f7ddce604` |
 
 ```powershell
 Get-FileHash .\PrismBar-0.1.0-win-x64-Setup.exe -Algorithm SHA256
 Get-Content .\PrismBar-0.1.0-win-x64-Setup.exe.sha256
 ```
 
-Os valores de hash devem ser idênticos. O PrismBar é um aplicativo gratuito e de código aberto, distribuído sob a [GNU General Public License v3.0 (GPL-3.0)](#licença).
+Os dois hashes devem ser idênticos. Para o ZIP portátil, substitua o nome do arquivo por `PrismBar-0.1.0-win-x64.zip`. O PrismBar é gratuito e de código aberto, distribuído sob a [GNU GPL-3.0](#licença).
 
-## Visão geral da arquitetura
+## Segurança e Proteção do Explorer
+
+- **Processo único, sem Launcher:** `src/PrismBar.App` é o único executável de UI (WinUI 3 / .NET 8) e hospeda a janela de configurações; o motor C++20 (`PrismBar.Core.dll`) roda em processo via C ABI estreita (`prism_core_api.h`), sem broker residente, `.ini` ou chaves de registro legadas.
+- **Fronteira WinRT/XAML guardada:** toda chamada WinRT/XAML passa por `guard_xaml_call()` (try/catch que converte `winrt::hresult_error` e `std::exception` em `Status`); o C ABI e os callbacks nativos nunca deixam exceções cruzar a fronteira do Explorer.
+- **Fail-closed:** se a ponte XAML Diagnostics não estiver disponível, verificada ou falhar, o modo não tenta manipular XAML: registra diagnóstico e degrada com segurança para o caminho DWM ou para o modo `default`.
+- **Helper TAP isolado e com RAII:** `PrismBar.XamlTap.dll` tem CRT estático, é injetado apenas em Windows 11 (build ≥ 22000) via hook `WH_CALLWNDPROC` por thread da taskbar e usa `SendMessageTimeoutW` com timeout em todas as chamadas; a descoberta de `BackgroundFill`/`BackgroundStroke` é resiliente e restrita ao `TaskbarFrame` principal (ignora miniaturas, flyouts, popups e menus), sem offsets fixos de memória.
+- **Snapshots e idempotência:** `DwmTaskbarSurface` captura accent policy e system backdrop originais antes da primeira alteração de cada janela e os restaura em `RestoreAll()` (`noexcept` e idempotente). `Engine::Apply()` restaura o modo anterior antes de aplicar o novo e faz rollback em caso de falha; se a persistência falhar, o Core reaplica as configurações anteriores.
+- **`restoreOnExit` sempre `true`:** invariante de segurança imposta pelo schema, pelo validador C# e pelo validador C++; não há opção de UI, comando IPC ou caminho de código que permita desativar a restauração.
+- **Sem alterações permanentes:** o IAT de `SetWindowCompositionAttribute` em `Taskbar.dll`, `Taskbar.View.dll` e `explorer.exe` só suprime chamadas para janelas de taskbar enquanto um efeito está ativo; ao restaurar, o helper pede ao Explorer que reaplique o visual original com `WM_DWMCOMPOSITIONCHANGED`. Nada é gravado em arquivos do sistema, binários do Explorer ou registro além das configurações do próprio usuário.
+
+**Restauração automática em 4 camadas:**
+
+1. **`AppHost.Shutdown()`** — acionado em **Sair**, `ProcessExit`, `UnhandledException` e fechamento forçado da janela.
+2. **`CoreClient.Dispose()`** — chama `prism_core_restore_and_shutdown`.
+3. **C ABI** — `prism_core_restore_and_shutdown` e `prism_core_destroy` restauram e liberam o runtime.
+4. **`Engine` + superfícies** — `Engine::~Engine()` → `Shutdown()` → `DeactivateLocked()` → `RestoreAll()`; o helper TAP também executa `Restore()` e `DwmTaskbarSurface::RestoreAll()` é sempre chamado.
+
+Ao reiniciar o `explorer.exe`, o App recebe `TaskbarCreated` e reaplica o modo ativo quando `followExplorerRestarts` está habilitado. O helper TAP ainda acompanha o processo do App (`OpenProcess` + `RegisterWaitForSingleObject`), restaura brushes, dimensões, sombras, `Opacity`, `Fill`/`Background`, remove sobreposições e handlers de ponteiro/hover, encerra o timer de animação (RAII) e remove os hooks `SetWinEventHook` (`UnhookWinEvent`) quando o modo muda, a taskbar é destruída ou o App termina. Regras obrigatórias para contribuidores: [`AGENTS.md`](AGENTS.md).
+
+## Arquitetura
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
-│ PrismBar.App (.NET 8 / WinUI 3, processo único)                     │
+│ PrismBar.App (.NET 8 / WinUI 3, processo único)                      │
 │  Program → AppHost → TrayIcon (Win32) + MainWindow (configurações)   │
 │                         │                                            │
 │                 CoreClient (P/Invoke C ABI)                          │
@@ -32,10 +124,9 @@ Os valores de hash devem ser idênticos. O PrismBar é um aplicativo gratuito e 
                           │ prism_core_ipc_send (envelope JSON tipado)
                           ▼
 ┌──────────────────────────────────────────────────────────────────────┐
-│ PrismBar.Core.dll (C++20, em processo)                              │
-│  CoreRuntime ── InMemoryIpcBus ── comandos: ping/getState/          │
+│ PrismBar.Core.dll (C++20, em processo)                               │
+│  CoreRuntime ── InMemoryIpcBus ── comandos: ping/getState/           │
 │       │                           applySettings/restore              │
-│       │                                                              │
 │       ├── Engine (transacional: restore antes de aplicar, rollback)  │
 │       │      └── TaskbarModeRegistry                                 │
 │       │             ├── default / clear / blur / acrylic             │
@@ -43,35 +134,26 @@ Os valores de hash devem ser idênticos. O PrismBar é um aplicativo gratuito e 
 │       │             └── ITaskbarMode (plugins/estratégias)           │
 │       ├── DwmTaskbarSurface (snapshot + restore de accent/backdrop)  │
 │       └── XamlDiagnosticsBridge (guarda obrigatória WinRT/XAML)      │
-└──────────────────────────────────────────────────────────────────────┘
+└─────────────────────────┴────────────────────────────────────────────┘
                           │ controle por FindWindowExW/SendMessageTimeout
                           ▼
         explorer.exe (Shell_TrayWnd / Shell_SecondaryTrayWnd)
           └── PrismBar.XamlTap.dll (TAP XAML Diagnostics + IAT SWCA)
 ```
 
-### Componentes
-
 | Componente | Papel |
 | --- | --- |
-| `src/PrismBar.App` | Aplicativo único WinUI 3 / .NET 8. Vive na bandeja, exibe a janela de configurações e delega alterações ao motor nativo. |
-| `src/PrismBar.Core` | Motor nativo C++20 (`PrismBar.Core.dll`). Implementa `ITaskbarMode`, registro de estratégias, snapshot/restauração via DWM/User32, validação/persistência de `settings.json`, IPC em memória e a ponte protegida de XAML Diagnostics. |
-| `src/PrismBar.Core/xaml_tap` | Helper TAP (`PrismBar.XamlTap.dll`) carregado no Explorer: inicializa XAML Diagnostics, acompanha `BackgroundFill`/`BackgroundStroke` somente no `TaskbarFrame` principal (ignorando miniaturas/flyouts/popups/menus), aplica brushes, renderiza a cápsula flutuante do Liquid Glass com óptica avançada, sombra de composição, reflexo de ponteiro, pílula do ícone ativo com mola amortecida com estado (~400 ms em ticks de ~16 ms a ~60 FPS, stretch elástico de até 6 px por velocidade, alvo separado do tick e redirecionamento contínuo), cápsula da bandeja/relógio e limpeza de artefatos nativos (`LiquidGlassRenderer`/`CapsuleLayout`/`PillLayout`/`SpringCurve`), e intercepta temporariamente `SetWindowCompositionAttribute`. |
+| `src/PrismBar.App` | Aplicativo único WinUI 3 / .NET 8 residente na bandeja, com janela de configurações, bandeja Win32 nativa e `CoreClient` (P/Invoke C ABI). |
+| `src/PrismBar.Core` | Motor nativo C++20 (`PrismBar.Core.dll`): estratégias `ITaskbarMode`/`TaskbarModeRegistry`, `Engine` transacional, `DwmTaskbarSurface`, validação/persistência atômica de `settings.json`, IPC em memória (`prismbar.ipc/1`) e `XamlDiagnosticsBridge`. |
+| `src/PrismBar.Core/xaml_tap` | Helper TAP (`PrismBar.XamlTap.dll`) carregado no Explorer: XAML Diagnostics, `LiquidGlassRenderer`/`CapsuleLayout`/`PillLayout`/`SpringCurve`, bloqueio temporário de `SetWindowCompositionAttribute` e restauração completa em `Restore()`. |
 | `src/PrismBar.Contracts` | Fonte da verdade dos contratos: JSON Schemas (`settings`, `modes`, `ipc`), `settings.default.json` e modelos C# tipados. |
-| `tests/` | Testes nativos (Catch2) para settings/migração, registry, engine/rollback, IPC e protocolo do helper TAP; testes .NET (xUnit + JsonSchema.Net) para contratos, schemas e validação. |
-| `installer/` | `build.ps1` (build nativo + testes + publish do App + cópia do Core e do helper TAP), `package.ps1` (ZIP portátil + SHA-256), `PrismBar.iss` (instalador Inno Setup em pt-BR com tema escuro nativo do Windows 11) e `package-setup.ps1` (gera o Setup.exe + SHA-256 e instala o Inno Setup via winget quando necessário). |
+| `tests/` | 61 testes nativos (Catch2) para settings/migração, registry, engine/rollback, IPC e protocolo do helper TAP; 34 testes .NET (xUnit + JsonSchema.Net) para contratos, schemas e validação. |
+| `installer/` | `build.ps1` (build nativo + testes + publish do App + cópia do Core e helper TAP), `package.ps1` (ZIP portátil + SHA-256), `PrismBar.iss` (instalador Inno Setup pt-BR com tema escuro nativo do Windows 11) e `package-setup.ps1` (Setup.exe + SHA-256). |
 | `docs/` | Arquitetura, protocolo IPC e ADR sobre o modelo de aplicativo único com IPC em memória. |
 | `.github/workflows/` | CI no Windows (build/testes nativos, testes de contratos e build do App) e `release.yml` (build e publicação automática da GitHub Release ao receber tags `v*`). |
 
-### Fluxo de dados
-
-1. No início, o App carrega/cria `%LOCALAPPDATA%\PrismBar\settings.json` e inicializa o Core via C ABI.
-2. O Core carrega o arquivo, valida contra o contrato e aplica o modo inicial (quando `behavior.applyOnStartup` é `true`).
-3. O usuário acompanha o status do motor e da ponte XAML e aplica modos com um clique na página **Início**, altera o modo, a cor da tinta e a opacidade na página **Aparência** (com pré-visualização ao vivo) e clica em **Aplicar alterações**, ajusta o comportamento na página **Comportamento** (aplicado e salvo automaticamente a cada alteração) e consulta orientações práticas na página **Guia**.
-4. O App envia o comando `applySettings` pelo `CoreClient`; o Core valida, restaura o modo anterior, aplica o novo modo de forma transacional, persiste o arquivo atomicamente e emite eventos `stateChanged`/`error`.
-5. Ao sair pela bandeja, pelo fechamento do processo ou por exceção não tratada, o App chama `prism_core_restore_and_shutdown`; o destruidor do Core também restaura a taskbar como segunda camada de garantia. Se o Explorer reiniciar, o App recebe `TaskbarCreated` e reaplica o modo ativo quando `followExplorerRestarts` está habilitado.
-
-## Estrutura do projeto
+<details>
+<summary><b>Estrutura do projeto</b></summary>
 
 ```text
 .
@@ -94,6 +176,9 @@ Os valores de hash devem ser idênticos. O PrismBar é um aplicativo gratuito e 
 ├── docs/
 │   ├── architecture.md
 │   ├── ipc-protocol.md
+│   ├── images/
+│   │   ├── taskbar-liquid-glass.png
+│   │   └── ui-appearance.png
 │   └── adr/
 │       └── 0001-single-app-in-memory-ipc.md
 ├── installer/
@@ -136,27 +221,33 @@ Os valores de hash devem ser idênticos. O PrismBar é um aplicativo gratuito e 
         └── PrismBar.Contracts.Tests.csproj
 ```
 
-## Requisitos de build
+</details>
 
-- **Windows 11 x64** para desenvolvimento (o App declara suporte mínimo a Windows 10 19041; recursos de backdrop do Windows 11 exigem 22H2+).
-- **Visual Studio 2022** 17.10 ou superior com a workload **Desenvolvimento para Desktop com C++**, MSVC v143 e **Windows 11 SDK 10.0.26100**.
-- **CMake 3.29+**.
-- **vcpkg** com `VCPKG_ROOT` definido (modo manifesto; dependências: `wil`, `nlohmann-json`, `cppwinrt`, `catch2`).
-- **.NET 8 SDK** (`global.json` fixa a linha 8.0.x).
-- **PowerShell 7+** recomendado para os scripts de `installer/` (compatíveis com PowerShell 5.1 quando os comandos externos estão no `PATH`).
-- **Inno Setup 6.6+** (tema escuro nativo do Windows 11; o `package-setup.ps1` instala a versão atual via `winget install JRSoftware.InnoSetup` se não encontrar o `ISCC.exe`).
+### Fluxo de dados
 
-## Como compilar e testar
+1. O App carrega/cria `%LOCALAPPDATA%\PrismBar\settings.json` e inicializa o Core via C ABI.
+2. O Core valida o arquivo contra o contrato e aplica o modo inicial quando `behavior.applyOnStartup` é `true`.
+3. O usuário escolhe modos e ajustes na janela de configurações; o App envia `applySettings` pelo `CoreClient`.
+4. O Core valida, restaura o modo anterior, aplica o novo modo de forma transacional, persiste o arquivo atomicamente e emite eventos `stateChanged`/`error`.
+5. Ao sair ou em falha, o App chama `prism_core_restore_and_shutdown` e o destruidor do Core restaura a taskbar como camada extra de garantia.
 
-### 1. Preparar o vcpkg
+## Como Compilar e Testar (Para Desenvolvedores)
+
+**Requisitos:** Windows 11 x64 · Visual Studio 2022 17.10+ com workload **Desenvolvimento para Desktop com C++**, MSVC v143 e **Windows 11 SDK 10.0.26100** · CMake 3.29+ · vcpkg com `VCPKG_ROOT` definido (modo manifesto: `wil`, `nlohmann-json`, `cppwinrt`, `catch2`) · .NET 8 SDK (`global.json` fixa 8.0.x) · PowerShell 7+ · Inno Setup 6.6+ (o `package-setup.ps1` instala via `winget` se necessário).
 
 ```powershell
-git clone https://github.com/microsoft/vcpkg "$env:USERPROFILE\vcpkg"
-& "$env:USERPROFILE\vcpkg\bootstrap-vcpkg.bat"
-$env:VCPKG_ROOT = "$env:USERPROFILE\vcpkg"
+# Build completo: Core nativo + testes + publish do App + empacotamento
+pwsh installer/build.ps1 -Configuration Release
+pwsh installer/package.ps1 -Version 0.1.0
+pwsh installer/package-setup.ps1 -Version 0.1.0
+
+# Testes individuais
+ctest --preset windows-x64-release                 # 61 testes Catch2
+dotnet test tests/PrismBar.Contracts.Tests/PrismBar.Contracts.Tests.csproj -c Release   # 34 testes xUnit
+dotnet build src/PrismBar.App/PrismBar.App.csproj -c Release -p:Platform=x64
 ```
 
-### 2. Motor nativo (C++20)
+Saídas em `artifacts/`: `PrismBar-0.1.0-win-x64.zip` e `PrismBar-0.1.0-win-x64-Setup.exe`, cada um com seu arquivo `.sha256` ao lado. O workflow [`release.yml`](.github/workflows/release.yml) executa o pipeline inteiro ao receber uma tag `v*` e publica a GitHub Release. Para o build nativo isolado:
 
 ```powershell
 cmake --preset windows-x64-release
@@ -164,44 +255,28 @@ cmake --build --preset windows-x64-release
 ctest --preset windows-x64-release
 ```
 
-O preset usa o gerador Visual Studio 17 2022 (x64) e instala as dependências do `vcpkg.json` em modo manifesto. Saída principal: `build/windows-x64-release/src/PrismBar.Core/Release/PrismBar.Core.dll` e `PrismBar.XamlTap.dll` (helper TAP com CRT estático, sem dependências além de DLLs do sistema).
-
-### 3. Contratos e testes .NET
-
-```powershell
-dotnet test tests/PrismBar.Contracts.Tests/PrismBar.Contracts.Tests.csproj -c Release
-```
-
-### 4. Aplicativo WinUI 3
+<details>
+<summary><b>Preparar o vcpkg na primeira vez</b></summary>
 
 ```powershell
-dotnet build src/PrismBar.App/PrismBar.App.csproj -c Release -p:Platform=x64
+git clone https://github.com/microsoft/vcpkg "$env:USERPROFILE\vcpkg"
+& "$env:USERPROFILE\vcpkg\bootstrap-vcpkg.bat"
+$env:VCPKG_ROOT = "$env:USERPROFILE\vcpkg"
 ```
 
-Para executar, `PrismBar.Core.dll` (ou `PRISMBAR_CORE_PATH`) e `PrismBar.XamlTap.dll`, no mesmo diretório do Core, precisam estar disponíveis para `PrismBar.exe`. O script de build faz o publish e a cópia dos dois automaticamente:
+</details>
 
-```powershell
-pwsh installer/build.ps1 -Configuration Release
-pwsh installer/package.ps1 -Version 0.1.0
-pwsh installer/package-setup.ps1 -Version 0.1.0
-```
+Opções úteis do `installer/build.ps1`: `-Configuration Debug`, `-SkipNative`, `-SkipManaged` e `-SkipTests`. Detalhes de build, empacotamento e instalador em [`installer/README.md`](installer/README.md); decisões de arquitetura em [`docs/architecture.md`](docs/architecture.md).
 
-O pacote portátil (com o arquivo `LICENSE` incluído) é gerado em `artifacts/PrismBar-0.1.0-win-x64.zip` e o instalador em `artifacts/PrismBar-0.1.0-win-x64-Setup.exe`, cada um com seu arquivo `.sha256` ao lado. O instalador usa Inno Setup em pt-BR com tema escuro nativo do Windows 11, exibe a licença GPL-3.0 e fecha instâncias abertas do PrismBar com segurança antes de instalar ou atualizar. O workflow `.github/workflows/release.yml` executa todo o pipeline automaticamente ao receber uma tag `v*` (por exemplo, `v0.1.0`) e publica a GitHub Release com o instalador, o ZIP portátil e os checksums.
+## Execução e Configuração
 
-## Execução e configuração
-
-- O app abre a janela de configurações ao iniciar e permanece na bandeja do sistema; duplo clique no ícone abre as configurações (recriando a janela sob demanda se ela tiver sido fechada), e o botão direito oferece **Abrir configurações**, **Restaurar taskbar** e **Sair**.
-- A janela segue o visual do Windows 11: backdrop Mica, barra de título personalizada com botão **Voltar** e ícone/título do PrismBar, e `NavigationView` à esquerda com as páginas **Início**, **Aparência**, **Comportamento**, **Guia** e **Sobre** (a página **Início** é a padrão ao abrir e o botão **Voltar** percorre o histórico de navegação).
-- **Início:** banner principal com o ícone do PrismBar, modo ativo, status do motor C++ e da ponte XAML Diagnostics e botões **Configurar Aparência** (navega para a aba Aparência) e **Restaurar Barra**; cartão de atalhos rápidos com aplicação em um clique dos modos **Clear**, **Blur**, **Acrylic**, **Liquid Glass (Claro)** e **Liquid Glass (Escuro)**; e cartões compactos de resumo do sistema (aplicativo residente na bandeja, baixo consumo de RAM ao fechar a janela e acesso rápido pelo ícone do prisma).
-- **Aparência:** pré-visualização ao vivo da barra de tarefas sobre um papel de parede simulado (atualizada em tempo real conforme modo, cor e opacidade e espelhando as receitas ópticas do helper, todas com escala proporcional a partir de 0% = apenas desfoque puro: **Blur** (Fosco Colorido Progressivo) com `TintOpacity = opacidade × 0.65` (0.00–0.65), `TintLuminosityOpacity = opacidade × 0.55` (0.00–0.55) e sem borda; **Acrylic** (Vidro Cristalino) com `TintOpacity = opacidade × 0.45` (0.00–0.45), `TintLuminosityOpacity = opacidade × 0.18` (0.00–0.18) e brilho superior de 1px branco/preto translúcido; **Liquid Glass (Claro)** com tinta branca fixa `#FFFFFF`, `TintOpacity = opacidade × 0.06`, `TintLuminosityOpacity = opacidade × 0.15`; **Liquid Glass (Escuro)** com tinta fixa `#0B0E14`, `TintOpacity = opacidade × 0.14`, `TintLuminosityOpacity = opacidade × 0.18`; ambos com cápsula flutuante ao redor dos botões, borda externa orgânica vertical de `1.25 px` (`#A8FFFFFF`/`#78FFFFFF` no topo, `#06FFFFFF` nas laterais, `#65FFFFFF`/`#45FFFFFF` na base conforme a variante, escalada pela Intensidade do Brilho Especular) em `LinearGradientBrush` no `BorderBrush`, lente convexa interna (`#42FFFFFF` → `#00FFFFFF`), reflexo especular de ponteiro, bisel interno sutil de `0.6 px` (recuo de `1.8 px`, stroke diagonal invertido `#38000000` → `#85FFFFFF` e fundo vertical `#2AFFFFFF` → `#18000000`), pílula de cristal interna no primeiro ícone (`#42FFFFFF`/`#2EFFFFFF`, borda em gradiente `#B8FFFFFF`/`#38FFFFFF`/`#75FFFFFF` de `1.15 px` e brilho interno superior `#30FFFFFF`), elevação com `DropShadow`/`ThemeShadow` e cápsula secundária na bandeja/relógio), seleção visual dos modos **Default**, **Clear**, **Blur**, **Acrylic**, **Liquid Glass (Claro)** e **Liquid Glass (Escuro)**, cor da tinta com `ColorPicker` em flyout e paleta rápida (**Vidro Escuro**, **Gelo**, **Prisma Roxo**, **Azul Meia-Noite**, aplicáveis aos modos Clear/Blur/Acrylic), slider de **Opacidade e intensidade** com percentual exato e card **Acabamento do Liquid Glass** exibido apenas nos modos Liquid Glass com slider **Intensidade do Brilho Especular** (`0–100%`) e toggle **Cápsula na Bandeja/Relógio**.
-- **Comportamento:** toggles para **Iniciar com o Windows** (aplicado imediatamente em `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` apontando para o `PrismBar.exe` atual, com reversão segura do toggle e aviso no `InfoBar` em caso de falha), **Aplicar ao iniciar** e **Seguir reinícios do Explorer**, indicação somente leitura de **Restaurar ao sair** (sempre ativo) e escopo de monitores (**Todos os monitores** ou **Somente o monitor principal**); as alterações de comportamento são aplicadas e persistidas automaticamente em `settings.json` assim que o controle muda, sem botão de aplicar.
-- **Guia:** guia prático com `SettingsExpander`/`SettingsCard` explicando os modos visuais (Clear, Blur, Acrylic e Liquid Glass), a bandeja do sistema com economia de memória ao fechar a janela no X e a segurança/restauração automática do Explorer.
-- **Sobre:** versão, status do motor nativo (`PrismBar.Core.dll`/ABI) e da ponte XAML Diagnostics, modo ativo, link do repositório e caminho do `settings.json` com atalho para abrir a pasta.
-- As alterações de aparência são aplicadas explicitamente em **Aplicar alterações** na página **Aparência** (ou restauradas com **Restaurar taskbar**); as alterações de comportamento são aplicadas e salvas automaticamente assim que o controle muda, e **Iniciar com o Windows** vale imediatamente no registro; mensagens de status aparecem em um `InfoBar` global. Fechar a janela a fecha de fato e libera sua árvore visual e memória (`Close()`, coleta do GC e trim do working set); o app continua na bandeja e o próximo clique no ícone recria a janela sob demanda.
-- Configuração persistida: `%LOCALAPPDATA%\PrismBar\settings.json`.
-- Exceções não tratadas na inicialização ou em callbacks do app são registradas em `%LOCALAPPDATA%\PrismBar\startup-crash.log` para diagnóstico.
-- O Core é o único escritor do `settings.json` em tempo de execução; a escrita é atômica (`settings.json.tmp` → `FlushFileBuffers` → `MoveFileExW`).
-- Se o arquivo estiver corrompido, o App preserva o original como `settings.invalid-<timestamp>.json` e recria os padrões.
+- **Interface (WinUI 3, visual Windows 11):** backdrop Mica, barra de título personalizada com botão **Voltar** e `NavigationView` com as páginas **Início**, **Aparência**, **Comportamento**, **Guia** e **Sobre**.
+  - **Início:** status do motor C++ e da ponte XAML Diagnostics, atalhos em um clique para **Clear**, **Blur**, **Acrylic**, **Liquid Glass (Claro)** e **Liquid Glass (Escuro)** e botões **Configurar Aparência** / **Restaurar Barra**.
+  - **Aparência:** pré-visualização ao vivo, seleção dos 6 modos, cor da tinta (`ColorPicker` + paleta rápida **Vidro Escuro**, **Gelo**, **Prisma Roxo**, **Azul Meia-Noite**), slider de **Opacidade e intensidade** e card **Acabamento do Liquid Glass** (Intensidade do Brilho Especular `0–100%` e toggle **Cápsula na Bandeja/Relógio**), com **Aplicar alterações** e **Restaurar taskbar**.
+  - **Comportamento:** **Iniciar com o Windows** (aplicado imediatamente em `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` apontando para o `PrismBar.exe` atual, com reversão segura do toggle em falha), **Aplicar ao iniciar**, **Seguir reinícios do Explorer**, **Restaurar ao sair** (somente leitura, sempre ativo) e escopo de monitores (**Todos os monitores** ou **Somente o monitor principal**); alterações aplicadas e salvas automaticamente.
+  - **Guia** e **Sobre:** orientações de uso, versão, status do motor nativo (`PrismBar.Core.dll`/ABI) e da ponte XAML, modo ativo, link do repositório e caminho do `settings.json`.
+- **Bandeja do sistema:** o app abre a janela de configurações ao iniciar e permanece na bandeja; duplo clique no ícone abre/recria as configurações e o botão direito oferece **Abrir configurações**, **Restaurar taskbar** e **Sair**. Fechar a janela (X) libera árvore visual e memória (`Close()`, coleta do GC e trim do working set) e o próximo clique recria a janela sob demanda.
+- **Persistência:** `%LOCALAPPDATA%\PrismBar\settings.json`; o Core é o único escritor em runtime e grava atomicamente (`settings.json.tmp` → `FlushFileBuffers` → `MoveFileExW`). Arquivo corrompido é preservado como `settings.invalid-<timestamp>.json` e os padrões são recriados. Exceções não tratadas são registradas em `%LOCALAPPDATA%\PrismBar\startup-crash.log`.
 
 Exemplo de `settings.json`:
 
@@ -227,49 +302,39 @@ Exemplo de `settings.json`:
 }
 ```
 
-`behavior.restoreOnExit` é uma invariante de segurança e só aceita `true` (rejeitado pelo schema, pelo validador C# e pelo validador C++). O bloco `liquidGlass` é opcional em documentos `schemaVersion: 2` (arquivos antigos sem o bloco usam os padrões `specularIntensity = 1.0` e `trayCapsule = true`): `specularIntensity` aceita `0.0` a `1.0` e controla a borda orgânica, a lente convexa e o reflexo do ponteiro; `trayCapsule` ativa a cápsula flutuante secundária ao redor da bandeja/relógio. Arquivos `schemaVersion: 1` são migrados explicitamente na leitura (`transparent` → `clear`, `mica` → `blur`) em C# e C++; `blurRadius` permanece no contrato por compatibilidade, mas não é mais exposto na UI.
+`behavior.restoreOnExit` é uma invariante de segurança e só aceita `true`. O bloco `liquidGlass` é opcional em documentos `schemaVersion: 2` (padrões `specularIntensity = 1.0`, `trayCapsule = true`); `specularIntensity` aceita `0.0` a `1.0` e controla a borda orgânica, a lente convexa e o reflexo do ponteiro; `trayCapsule` ativa a cápsula flutuante secundária na bandeja/relógio. Arquivos `schemaVersion: 1` são migrados explicitamente na leitura (`transparent` → `clear`, `mica` → `blur`) em C# e C++; `blurRadius` permanece no contrato por compatibilidade, mas não é exposto na UI nem usado pelos modos atuais.
 
-## Segurança e restauração
+## Estado Atual e Limitações
 
-- **Transacional:** antes de aplicar um modo, o Engine restaura o modo anterior e limpa os snapshots. Se o novo modo falhar, faz rollback e tenta reaplicar o modo anterior.
-- **Snapshots:** o `DwmTaskbarSurface` captura accent policy e system backdrop originais antes da primeira alteração e os restaura em `RestoreAll()`; para o Liquid Glass em Windows 11 22H2+ aplica `ACCENT_ENABLE_TRANSPARENTGRADIENT` com flags de host-backdrop (`19`) para deixar a base da taskbar transparente sob a cápsula XAML.
-- **Restauração garantida no encerramento:** `Engine::~Engine()` → `Shutdown()` → `RestoreAll()`; `CoreClient.Dispose()` chama `prism_core_restore_and_shutdown`; `AppHost.Shutdown()` é acionado por **Sair**, `ProcessExit` e `UnhandledException`.
-- **Helper TAP isolado:** `PrismBar.XamlTap.dll` é compilado com CRT estático, só é injetado em builds Windows 11 (build ≥ 22000) via hook `WH_CALLWNDPROC` por thread da taskbar e mensagem registrada, e usa timeouts em todas as chamadas `SendMessageTimeoutW`. O helper fixa o módulo no Explorer e restaura integralmente o estado original — brushes, dimensões, margens, raios, alinhamentos, `IsHitTestVisible`, sombra de composição/`ThemeShadow`, `Opacity` e `Fill`/`Background` de indicadores e fundos nativos, remove todas as sobreposições injetadas (lente, reflexo, pílula, hover, cápsula da bandeja), revoga os handlers de ponteiro e hover, encerra o timer da animação (RAII) e remove os hooks de primeiro plano/minimização (`UnhookWinEvent`) — quando o modo muda, a taskbar é destruída ou o processo do App desaparece (`OpenProcess` + `RegisterWaitForSingleObject`), e registra diagnósticos em `%TEMP%\PrismBar.XamlTap.log`.
-- **Sem alterações permanentes:** o IAT de `SetWindowCompositionAttribute` em `Taskbar.dll`, `Taskbar.View.dll` e `explorer.exe` só suprime chamadas para janelas de taskbar enquanto um efeito está ativo; ao restaurar, o helper pede ao Explorer que reaplique o visual original com `WM_DWMCOMPOSITIONCHANGED`.
-- **Fronteira WinRT/XAML:** toda chamada WinRT/XAML deve passar por `guard_xaml_call()` (try/catch que converte `winrt::hresult_error` em `Status`); o helper TAP captura todas as exceções antes de retornar ao Explorer. O C ABI nunca deixa exceções cruzarem a fronteira.
-- **Regras obrigatórias para contribuidores:** veja [`AGENTS.md`](AGENTS.md).
-
-## Estado atual e próximos marcos
-
-Já funcional:
+**Implementado:**
 
 - Contratos JSON + modelos C# + validação C++ equivalentes, com testes de schema e migração explícita de `schemaVersion` 1 → 2.
-- `ITaskbarMode` / `TaskbarModeRegistry` com estratégias `default`, `clear`, `blur`, `acrylic`, `liquid-glass-light` e `liquid-glass-dark`.
-- Caminho de compatibilidade DWM/User32 com snapshot, rollback e restauração garantida; fallback automático quando XAML Diagnostics não está disponível. O `ApplyFloatingBase` do `DwmTaskbarSurface` exige Windows 11 22H2+ (build 22621) para a base transparente do Liquid Glass e retorna `NotSupported` em builds anteriores.
-- Helper TAP real com XAML Diagnostics, descoberta resiliente de `BackgroundFill`/`BackgroundStroke` restrita ao `TaskbarFrame` principal (ancestral com `TaskbarFrame` no nome de classe e sem `Thumbnail`/`Flyout`/`Popup`/`Menu`), `SolidColorBrush` transparente e receitas proporcionais de `AcrylicBrush` (`BackgroundSource::Backdrop`) que partem de zero (0% = apenas desfoque puro): **Blur** (Fosco Colorido Progressivo, `TintOpacity = opacidade × 0.65`, `TintLuminosityOpacity = opacidade × 0.55`, `BackgroundStroke` transparente), **Acrylic** (Vidro Cristalino, `TintOpacity = opacidade × 0.45`, `TintLuminosityOpacity = opacidade × 0.18`, `BackgroundStroke` superior iluminado de 1px branco/preto conforme o brilho da tinta) e **Liquid Glass (Claro/Escuro)** (tinta branca `#FFFFFF` ou `#0B0E14`, `TintOpacity` até 0.06/0.14 e `TintLuminosityOpacity` até 0.15/0.18, cápsula flutuante ultra-transparente com `RadiusX = RadiusY = Height / 2`, borda externa orgânica vertical de `1.25 px` em `LinearGradientBrush` no `Stroke` com 3 paradas (`#A8FFFFFF`/`#78FFFFFF` no topo, `#06FFFFFF` nas laterais e `#65FFFFFF`/`#45FFFFFF` na base conforme a variante clara/escura, escaladas pela Intensidade do Brilho Especular), lente convexa interna `#42FFFFFF` → `#00FFFFFF`, bisel interno sutil de `0.6 px` em `BackgroundStroke` com recuo de `1.8 px`, stroke diagonal invertido `#38000000` → `#85FFFFFF` e fill vertical `#2AFFFFFF` → `#18000000`, sombra suave via `DropShadow` de composição em `SpriteVisual` irmão atrás da cápsula com fallback `ThemeShadow` + `Translation(0, 0, 16)`, reflexo especular horizontal que acompanha o ponteiro suavizado, pílula de cristal interna no ícone ativo do `TaskListButton` identificado pelo estado visual `RunningIndicatorStates` `ActiveRunningIndicator` (com fallback para `CommonStates` `Active*`) — fundo `#42FFFFFF`/`#2EFFFFFF`, borda em gradiente `#B8FFFFFF`/`#38FFFFFF`/`#75FFFFFF` de `1.15 px`, brilho interno superior `#30FFFFFF`, raio `Height / 2`, deslizando com mola amortecida com estado (`PillSpringState`: `pillCurrentLeft`/`pillCurrentWidth`/`pillVelocityLeft`/`pillVelocityWidth` separados de `pillTargetLeft`/`pillTargetWidth`; ζ = `1.0`, ω = `23` rad/s, ~400 ms em ticks de ~16 ms a ~60 FPS na janela de controle top-level oculta com `SetTimer`/`KillTimer` RAII — `SetTimer` pedido a 8 ms porque o Windows arredonda `WM_TIMER` para ~15,6 ms no Explorer, com integração pelo delta real medido por QPC —, medição de alvo separada da aplicação visual no tick, exceto primeiro posicionamento e `Restore()`), stretch horizontal elástico proporcional à velocidade (até 6 px) durante o deslocamento, redirecionamento suave a partir da posição/velocidade intermediárias ao clicar em um terceiro app, limite de passo de 50 ms contra saltos por tick atrasado e parada automática do timer quando `|target − current| < 0,5 px` nos dois eixos —, neutralização profunda dos artefatos quadrados nativos do Windows 11 em `TaskListButton` e `ExperienceToggleButton` (varredura recursiva dos filhos visuais `Border`/`Rectangle`/`Grid` identificados como placa por nome `Background`/`Fill`/`Stroke`/`Focus`/`Selection`/`Highlight`/`Hover`/`Plate` ou por tamanho próximo ao botão, com snapshot de `Opacity`/`BorderThickness` e aplicação de `Opacity = 0`/`BorderThickness = 0`, `FocusVisualPrimaryThickness`/`FocusVisualSecondaryThickness = 0` no botão, pincéis transparentes e restauração dos valores locais originais, mantendo ícones, `IconSourceElement`, `ContentPresenter`, `TextBlock` e `RunningIndicator` visíveis com `Opacity = 1.0`, e hover translúcido injetado em `PointerEntered`/`PointerExited`), cápsula secundária flutuante na bandeja/relógio (`Height = ParentHeight - 4`, `Radius = Height / 2`, mesmo material/borda/lente, controlada por `liquidGlass.trayCapsule`), largura da cápsula principal medida pelos botões visíveis dentro do `TaskbarFrame` com padding de 12 px, refresh coalescido por mudanças na árvore visual e de primeiro plano/minimização via hooks `SetWinEventHook(EVENT_SYSTEM_FOREGROUND/EVENT_SYSTEM_MINIMIZESTART/EVENT_SYSTEM_MINIMIZEEND, ..., WINEVENT_OUTOFCONTEXT)` — que ignoram `Shell_TrayWnd`/`Shell_SecondaryTrayWnd`/`XamlExplorerHostIslandWindow`, apenas postam `WM_APP` para a thread da taskbar e agendam rechecagens one-shot em 30/90/160 ms, sendo removidos com `UnhookWinEvent` em `Restore()`/`WM_DESTROY`) e bloqueio temporário de `SetWindowCompositionAttribute`. Todas as sobreposições, handlers e propriedades alteradas são restaurados em `Restore()`. O log `%TEMP%\PrismBar.XamlTap.log` registra a quantidade de botões encontrados, `minLeft`/`maxRight`, a geometria da cápsula/pílula e, ao concluir cada deslizamento da pílula ativa, a linha `PillAnim start -> end (frames=N)`.
-- Reaplicação automática após reinício do Explorer via `TaskbarCreated` quando `behavior.followExplorerRestarts` está ativo.
-- Inicialização com o Windows pela opção **Iniciar com o Windows** em **Comportamento**, registrando/removendo o `PrismBar.exe` atual em `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` sem alterar o `settings.json`.
+- `ITaskbarMode` / `TaskbarModeRegistry` com estratégias `default`, `clear`, `blur`, `acrylic`, `liquid-glass-light` e `liquid-glass-dark`; `Engine` transacional com restore-before-apply e rollback.
+- Caminho DWM/User32 com snapshot, rollback e restauração garantida; fallback automático quando XAML Diagnostics não está disponível. `ApplyFloatingBase` exige Windows 11 22H2+ (build 22621) e retorna `NotSupported` em builds anteriores.
+- Helper TAP real (protocolo XAML TAP v3) com XAML Diagnostics, descoberta resiliente restrita ao `TaskbarFrame` principal, receitas proporcionais de `AcrylicBrush` a partir de 0% (apenas desfoque puro), `LiquidGlassRenderer`/`CapsuleLayout`/`PillLayout`/`SpringCurve`, animação da pílula em janela de controle top-level oculta, refresh coalescido e hooks `SetWinEventHook` (`EVENT_SYSTEM_FOREGROUND`/`MINIMIZESTART`/`MINIMIZEEND`, one-shot em 30/90/160 ms, removidos em `Restore()`/`WM_DESTROY`), bloqueio temporário de `SetWindowCompositionAttribute` e restauração integral das propriedades/sobreposições/handlers. Diagnósticos em `%TEMP%\PrismBar.XamlTap.log` (botões, `minLeft`/`maxRight`, geometria da cápsula/pílula e `PillAnim start -> end (frames=N)`).
+- Reaplicação automática após reinício do Explorer via `TaskbarCreated` (`behavior.followExplorerRestarts`).
+- Inicialização com o Windows via `HKCU\...\Run` sem alterar o `settings.json`.
 - IPC em memória tipado (`prismbar.ipc/1`), C ABI estável (`PrismBar.Core.dll`) e eventos `stateChanged`/`error`.
-- Shell WinUI 3 com ícone de bandeja Win32 nativo e janela de configurações no estilo do Windows 11 (Mica, `NavigationView` com páginas **Início**, **Aparência**, **Comportamento**, **Guia** e **Sobre** e histórico do botão **Voltar**, cards `SettingsCard`/`SettingsExpander` do CommunityToolkit, atalhos de modo em um clique na página inicial, pré-visualização ao vivo com cápsula/óptica do Liquid Glass, `ColorPicker`, paleta rápida, opacidade com percentual, controles Liquid-Glass-only de Intensidade do Brilho Especular e Cápsula na Bandeja/Relógio, comportamento/escopo de monitores, guia de uso e diagnóstico do motor), além da recuperação de `settings.json` inválido.
-- Testes nativos e .NET, scripts de build/empacotamento e CI.
+- Shell WinUI 3 com bandeja, recuperação de `settings.json` inválido, testes nativos e .NET, scripts de build/empacotamento e CI/release.
 
-Limitações conhecidas:
+**Limitações conhecidas:**
 
 - O helper mantém um TAP por processo do Explorer, associado à thread da taskbar onde foi inicializado; monitores com threads de taskbar separadas usam o caminho DWM para a tinta enquanto o XAML cobre a árvore acompanhada.
-- Testes de integração com o Explorer real não rodam na CI; o protocolo, os modos e o engine são cobertos por testes unitários com fakes. A validação visual deve ser feita em VM Windows 11.
+- Testes de integração com o `explorer.exe` real não rodam na CI; o protocolo, os modos e o engine são cobertos por testes unitários com fakes. A validação visual deve ser feita em VM Windows 11.
+- O Liquid Glass depende do protocolo XAML TAP v3 e do caminho DWM transparente do Windows 11 22H2+ (build 22621+); sem a ponte XAML usa o fallback DWM `ACCENT_ENABLE_ACRYLICBLURBEHIND` com a tinta da variante, e em builds anteriores a 22H2 retorna `NotSupported` e faz rollback.
+- Como o helper fica fixado no Explorer até ele reiniciar, uma atualização de `PrismBar.XamlTap.dll` só é carregada depois de reiniciar o `explorer.exe`.
 - `blurRadius` continua no schema por compatibilidade, mas não é usado pelos modos atuais.
-- O Liquid Glass depende do protocolo XAML TAP versão 3 e do caminho DWM transparente do Windows 11 22H2+ (build 22621+); sem a ponte XAML ele usa o fallback DWM `ACCENT_ENABLE_ACRYLICBLURBEHIND` com a tinta da variante, e em builds anteriores a 22H2 o modo retorna `NotSupported` e faz rollback.
-- Como o helper fica fixado no Explorer até ele reiniciar, uma atualização de `PrismBar.XamlTap.dll` (incluindo a mudança para o protocolo 3) só é carregada depois de reiniciar o `explorer.exe`.
 
-Próximos marcos: assinatura Authenticode do executável e do instalador, MSIX, suporte XAML dedicado a múltiplas threads de taskbar/monitores secundários e testes de integração com Explorer real em VM.
-
-## Licença
-
-O PrismBar é software livre e gratuito, distribuído sob a **GNU General Public License v3.0 (GPL-3.0)**. Copyright (C) 2026 otavioxzzz. O texto completo da licença está em [`LICENSE`](LICENSE).
+**Próximos marcos:** assinatura Authenticode do executável e do instalador, MSIX, suporte XAML dedicado a múltiplas threads de taskbar/monitores secundários e testes de integração com o Explorer real em VM.
 
 ## Documentação
 
 - [`docs/architecture.md`](docs/architecture.md) — decisões de arquitetura, ciclo de vida, ameaças e extensibilidade.
 - [`docs/ipc-protocol.md`](docs/ipc-protocol.md) — envelopes, comandos, eventos, erros e exemplos.
 - [`docs/adr/0001-single-app-in-memory-ipc.md`](docs/adr/0001-single-app-in-memory-ipc.md) — por que aplicativo único + IPC em memória.
-- [`AGENTS.md`](AGENTS.md) — regras rígidas de arquitetura e contribuição.
+- [`installer/README.md`](installer/README.md) — build, empacotamento e instalador.
+- [`AGENTS.md`](AGENTS.md) — regras obrigatórias de arquitetura e contribuição.
+
+## Licença
+
+O PrismBar é software livre e gratuito, distribuído sob a **GNU General Public License v3.0 (GPL-3.0)**. Copyright (C) 2026 otavioxzzz. O texto completo da licença está em [`LICENSE`](LICENSE).
