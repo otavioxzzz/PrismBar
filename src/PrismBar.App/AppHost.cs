@@ -62,6 +62,7 @@ internal sealed class AppHost : IDisposable
             initialState,
             engineError,
             _settingsService.SettingsPath);
+        _viewModel.ShutdownRequested += OnShutdownRequested;
         _dispatcher = DispatcherQueue.GetForCurrentThread()
             ?? throw new InvalidOperationException("AppHost must be started on the UI thread.");
 
@@ -116,6 +117,11 @@ internal sealed class AppHost : IDisposable
         {
             AppDomain.CurrentDomain.ProcessExit -= OnProcessExit;
             _processExitHooked = false;
+        }
+
+        if (_viewModel is not null)
+        {
+            _viewModel.ShutdownRequested -= OnShutdownRequested;
         }
 
         var window = _window;
@@ -238,6 +244,8 @@ internal sealed class AppHost : IDisposable
         {
         }
     }
+
+    private void OnShutdownRequested(object? sender, EventArgs e) => Exit();
 
     private void Exit()
     {

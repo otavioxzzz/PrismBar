@@ -80,6 +80,8 @@ public sealed partial class MainViewModel : ObservableObject
 
     public event Action<string>? NavigationRequested;
 
+    public event EventHandler? ShutdownRequested;
+
     public IReadOnlyList<ModeOption> Modes { get; }
 
     public IReadOnlyList<ModeOption> QuickModes { get; }
@@ -147,11 +149,16 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(EngineAvailableVisibility))]
     [NotifyPropertyChangedFor(nameof(EngineUnavailableVisibility))]
+    [NotifyPropertyChangedFor(nameof(FooterStatusTitle))]
+    [NotifyPropertyChangedFor(nameof(FooterStatusDotHealthyVisibility))]
+    [NotifyPropertyChangedFor(nameof(FooterStatusDotFallbackVisibility))]
     private bool _engineAvailable;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(XamlBridgeAvailableVisibility))]
     [NotifyPropertyChangedFor(nameof(XamlBridgeFallbackVisibility))]
+    [NotifyPropertyChangedFor(nameof(FooterStatusDotHealthyVisibility))]
+    [NotifyPropertyChangedFor(nameof(FooterStatusDotFallbackVisibility))]
     private bool _xamlBridgeAvailable;
 
     [ObservableProperty]
@@ -170,6 +177,14 @@ public sealed partial class MainViewModel : ObservableObject
     public Visibility XamlBridgeAvailableVisibility => XamlBridgeAvailable ? Visibility.Visible : Visibility.Collapsed;
 
     public Visibility XamlBridgeFallbackVisibility => XamlBridgeAvailable ? Visibility.Collapsed : Visibility.Visible;
+
+    public string FooterStatusTitle => EngineAvailable ? "Motor ativo" : "Motor indisponível";
+
+    public Visibility FooterStatusDotHealthyVisibility =>
+        EngineAvailable && XamlBridgeAvailable ? Visibility.Visible : Visibility.Collapsed;
+
+    public Visibility FooterStatusDotFallbackVisibility =>
+        EngineAvailable && XamlBridgeAvailable ? Visibility.Collapsed : Visibility.Visible;
 
     public string TintOpacityText => $"{Math.Round(TintOpacityPercent, MidpointRounding.AwayFromZero):0}%";
 
@@ -345,6 +360,9 @@ public sealed partial class MainViewModel : ObservableObject
 
         NavigationRequested?.Invoke(destination);
     }
+
+    [RelayCommand]
+    private void RequestShutdown() => ShutdownRequested?.Invoke(this, EventArgs.Empty);
 
     private async Task QuickApplyModeAsync(string modeId)
     {

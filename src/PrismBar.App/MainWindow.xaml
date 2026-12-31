@@ -108,12 +108,86 @@
             <FontIcon Glyph="&#xE82D;" />
           </NavigationViewItem.Icon>
         </NavigationViewItem>
+      </NavigationView.MenuItems>
+
+      <NavigationView.FooterMenuItems>
         <NavigationViewItem x:Name="AboutNavItem" Content="Sobre" Tag="about">
           <NavigationViewItem.Icon>
             <FontIcon Glyph="&#xE946;" />
           </NavigationViewItem.Icon>
         </NavigationViewItem>
-      </NavigationView.MenuItems>
+      </NavigationView.FooterMenuItems>
+
+      <NavigationView.PaneFooter>
+        <Border
+          Margin="12,8,12,8"
+          Padding="10,8"
+          Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+          BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+          BorderThickness="1"
+          CornerRadius="8">
+          <StackPanel Spacing="8">
+            <Grid
+              ColumnSpacing="8"
+              ToolTipService.ToolTip="{x:Bind ViewModel.EngineStatusDetail, Mode=OneWay}">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+
+              <Grid
+                Width="10"
+                Height="10"
+                VerticalAlignment="Center">
+                <Ellipse
+                  Width="8"
+                  Height="8"
+                  HorizontalAlignment="Center"
+                  VerticalAlignment="Center"
+                  Fill="{ThemeResource SystemFillColorSuccessBrush}"
+                  Visibility="{x:Bind ViewModel.FooterStatusDotHealthyVisibility, Mode=OneWay}" />
+                <Ellipse
+                  Width="8"
+                  Height="8"
+                  HorizontalAlignment="Center"
+                  VerticalAlignment="Center"
+                  Fill="{ThemeResource SystemFillColorCautionBrush}"
+                  Visibility="{x:Bind ViewModel.FooterStatusDotFallbackVisibility, Mode=OneWay}" />
+              </Grid>
+
+              <StackPanel Grid.Column="1" Spacing="1">
+                <TextBlock
+                  Text="{x:Bind ViewModel.FooterStatusTitle, Mode=OneWay}"
+                  FontSize="12"
+                  FontWeight="SemiBold"
+                  TextTrimming="CharacterEllipsis" />
+                <TextBlock
+                  Text="{x:Bind ViewModel.ActiveModeText, Mode=OneWay}"
+                  Style="{StaticResource CaptionTextBlockStyle}"
+                  Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                  TextTrimming="CharacterEllipsis"
+                  ToolTipService.ToolTip="{x:Bind ViewModel.ActiveModeText, Mode=OneWay}" />
+              </StackPanel>
+            </Grid>
+
+            <Button
+              HorizontalAlignment="Stretch"
+              HorizontalContentAlignment="Left"
+              Padding="8,6"
+              Command="{x:Bind ViewModel.RequestShutdownCommand}"
+              AutomationProperties.Name="Desligar PrismBar"
+              ToolTipService.ToolTip="Restaura a barra de tarefas e encerra o PrismBar">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <FontIcon Glyph="&#xE7E8;" FontSize="14" />
+                <TextBlock
+                  Text="Desligar PrismBar"
+                  FontSize="12"
+                  VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+        </Border>
+      </NavigationView.PaneFooter>
 
       <Grid>
         <Grid.RowDefinitions>
