@@ -11,13 +11,14 @@
 // with a 1.25 px vertical organic rim scaled by specular intensity, convex lens
 // overlay, 0.6 px inner bevel, composition DropShadow with ThemeShadow
 // fallback, pointer-tracked specular reflection, stateful damped-spring active
-// crystal pill (~240-280 ms on a 16 ms timer, velocity stretch, continuous
-// mid-flight retargeting, stops within 0.5 px), secondary tray/clock capsule,
-// neutralization of native square TaskListButton/ExperienceToggleButton
-// backgrounds while keeping RunningIndicator ticks visible, and a foreground
-// WinEvent hook that only schedules coalesced WM_APP refreshes), and temporarily
-// blocks Explorer's own SetWindowCompositionAttribute calls while an effect is
-// active.
+// crystal pill (~400 ms on ~16 ms ticks at ~60 FPS, up to 6 px velocity stretch,
+// continuous mid-flight retargeting, stops within 0.5 px and logs completed
+// glides as PillAnim), secondary tray/clock capsule, neutralization of native
+// square TaskListButton/ExperienceToggleButton backgrounds while keeping
+// RunningIndicator ticks visible, and foreground/minimize WinEvent hooks that
+// only schedule coalesced WM_APP refreshes plus 30/90/160 ms rechecks), and
+// temporarily blocks Explorer's own SetWindowCompositionAttribute calls while
+// an effect is active.
 //
 // Design notes are based on the public XAML Diagnostics TAP pattern (notably
 // TranslucentTB and ClearBar, MIT). Every WinRT/XAML entry point is guarded with
@@ -74,8 +75,18 @@ constexpr wchar_t kLogFileName[] = L"PrismBar.XamlTap.log";
 constexpr DWORD kAccentPolicyAttribute = 19;
 constexpr UINT kMsgProcessTreeEvents = WM_APP + 0x57;
 constexpr UINT kMsgRefreshCapsule = WM_APP + 0x58;
-constexpr UINT_PTR kForegroundSettleTimerId = 0x4C49u;
-constexpr UINT kForegroundSettleTimerMs = 60u;
+constexpr UINT_PTR kForegroundRecheckTimerIds[] = {0x4C49u, 0x4C4Au, 0x4C4Bu};
+constexpr UINT kForegroundRecheckDelaysMs[] = {30u, 90u, 160u};
+constexpr DWORD kForegroundHookEvents[] = {
+    EVENT_SYSTEM_FOREGROUND,
+    EVENT_SYSTEM_MINIMIZESTART,
+    EVENT_SYSTEM_MINIMIZEEND,
+};
+constexpr std::size_t kForegroundHookEventCount =
+    sizeof(kForegroundHookEvents) / sizeof(kForegroundHookEvents[0]);
+constexpr std::size_t kForegroundRecheckTimerCount =
+    sizeof(kForegroundRecheckTimerIds) / sizeof(kForegroundRecheckTimerIds[0]);
+static_assert(kForegroundRecheckTimerCount == kForegroundHookEventCount);
 
 struct WindowCompositionAttributeData {
     int Attribute{};
@@ -290,15 +301,18 @@ public:
             if (!register_control_class() || !pin_module()) {
                 return;
             }
-            HWND controlWindow = CreateWindowExW(0,
+            // Hidden top-level tool window instead of HWND_MESSAGE: message-only
+            // windows are not guaranteed to receive WM_TIMER reliably while the
+            // taskbar is handling pointer/foreground interactions.
+            HWND controlWindow = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
                                                  tap::kControlWindowClass,
                                                  L"PrismBar.XamlTap",
+                                                 WS_POPUP,
                                                  0,
                                                  0,
                                                  0,
                                                  0,
-                                                 0,
-                                                 HWND_MESSAGE,
+                                                 nullptr,
                                                  nullptr,
                                                  module_,
                                                  nullptr);
@@ -466,10 +480,10 @@ private:
         ~ApplyingGuard() { flag = false; }
     };
 
-    /// RAII owner for the foreground WinEvent hook used to refresh the inner
-    /// glass pill when the active window changes.
+    /// RAII owner for the foreground/minimize WinEvent hooks used to refresh
+    /// the inner glass pill when the active window or minimize state changes.
     struct WinEventHook {
-        HWINEVENTHOOK handle{nullptr};
+        HWINEVENTHOOK handles[kForegroundHookEventCount]{};
 
         WinEventHook() = default;
         WinEventHook(const WinEventHook&) = delete;
@@ -477,14 +491,25 @@ private:
         ~WinEventHook() { reset(); }
 
         void reset() noexcept {
-            if (handle != nullptr) {
-                (void)UnhookWinEvent(handle);
-                handle = nullptr;
+            for (HWINEVENTHOOK& handle : handles) {
+                if (handle != nullptr) {
+                    (void)UnhookWinEvent(handle);
+                    handle = nullptr;
+                }
             }
         }
     };
 
-    TapRuntime() = default;
+    TapRuntime() {
+        glass_.set_log_sink(&TapRuntime::glass_log_sink, this);
+    }
+
+    static void glass_log_sink(void* context, const wchar_t* message) noexcept {
+        if (context == nullptr || message == nullptr) {
+            return;
+        }
+        static_cast<TapRuntime*>(context)->log_.write(L"%s", message);
+    }
     TapRuntime(const TapRuntime&) = delete;
     TapRuntime& operator=(const TapRuntime&) = delete;
 
@@ -579,15 +604,17 @@ private:
                     }
                     return 0;
                 }
-                if (wParam == kForegroundSettleTimerId) {
-                    (void)KillTimer(window, kForegroundSettleTimerId);
-                    if (tap::IsLiquidGlassMode(mode_)) {
-                        // Explorer updates the taskbar button visual states
-                        // asynchronously after the foreground WinEvent; one
-                        // coalesced re-check catches the settled state.
-                        refresh_capsule();
+                for (std::size_t index = 0; index < kForegroundRecheckTimerCount; ++index) {
+                    if (wParam == kForegroundRecheckTimerIds[index]) {
+                        (void)KillTimer(window, kForegroundRecheckTimerIds[index]);
+                        if (tap::IsLiquidGlassMode(mode_)) {
+                            // Explorer updates taskbar button visual states
+                            // asynchronously after foreground/minimize events;
+                            // rechecks at 30, 90 and 160 ms catch the settled state.
+                            refresh_capsule();
+                        }
+                        return 0;
                     }
-                    return 0;
                 }
                 return DefWindowProcW(window, message, wParam, lParam);
             }
@@ -630,7 +657,7 @@ private:
             }
             case WM_DESTROY:
                 foregroundHook_.reset();
-                stop_foreground_settle_timer(window);
+                stop_foreground_recheck_timers(window);
                 glass_.restore_all();
                 if (window == controlWindow_.load(std::memory_order_acquire)) {
                     controlWindow_.store(nullptr, std::memory_order_release);
@@ -686,7 +713,7 @@ private:
     void restore_internal() noexcept {
         log_.write(L"Restore targets=%zu.", targets_.size());
         foregroundHook_.reset();
-        stop_foreground_settle_timer(controlWindow_.load(std::memory_order_acquire));
+        stop_foreground_recheck_timers(controlWindow_.load(std::memory_order_acquire));
         glassActive_.store(false, std::memory_order_release);
         capsuleRefreshPending_.store(false, std::memory_order_release);
         mode_ = tap::FillMode::Default;
@@ -793,17 +820,26 @@ private:
         }
     }
 
-    void stop_foreground_settle_timer(HWND window) noexcept {
-        if (window != nullptr) {
-            (void)KillTimer(window, kForegroundSettleTimerId);
+    void stop_foreground_recheck_timers(HWND window) noexcept {
+        if (window == nullptr) {
+            return;
+        }
+        for (UINT_PTR timerId : kForegroundRecheckTimerIds) {
+            (void)KillTimer(window, timerId);
         }
     }
 
-    void schedule_foreground_settle_timer() noexcept {
+    void schedule_foreground_rechecks() noexcept {
         try {
             const HWND window = controlWindow_.load(std::memory_order_acquire);
-            if (window != nullptr) {
-                (void)SetTimer(window, kForegroundSettleTimerId, kForegroundSettleTimerMs, nullptr);
+            if (window == nullptr) {
+                return;
+            }
+            for (std::size_t index = 0; index < kForegroundRecheckTimerCount; ++index) {
+                (void)SetTimer(window,
+                               kForegroundRecheckTimerIds[index],
+                               kForegroundRecheckDelaysMs[index],
+                               nullptr);
             }
         } catch (...) {
         }
@@ -811,21 +847,35 @@ private:
 
     static void CALLBACK foreground_event_proc(HWINEVENTHOOK,
                                                 DWORD event,
-                                                HWND,
+                                                HWND window,
                                                 LONG idObject,
                                                 LONG idChild,
                                                 DWORD,
                                                 DWORD) noexcept {
         try {
-            if (event == EVENT_SYSTEM_FOREGROUND && idObject == OBJID_WINDOW &&
-                idChild == CHILDID_SELF) {
-                TapRuntime& runtime = instance();
-                if (runtime.glassActive_.load(std::memory_order_acquire)) {
-                    // Only schedules coalesced work for the UI thread; no XAML
-                    // access happens inside the WinEvent callback.
-                    runtime.request_capsule_refresh();
-                    runtime.schedule_foreground_settle_timer();
-                }
+            const bool relevant =
+                (event == EVENT_SYSTEM_FOREGROUND || event == EVENT_SYSTEM_MINIMIZESTART ||
+                 event == EVENT_SYSTEM_MINIMIZEEND) &&
+                idObject == OBJID_WINDOW && idChild == CHILDID_SELF;
+            if (!relevant || window == nullptr) {
+                return;
+            }
+            wchar_t className[64]{};
+            const int classNameLength =
+                GetClassNameW(window, className, static_cast<int>(std::size(className)));
+            if (classNameLength > 0 &&
+                tap::IsIgnoredForegroundWindowClass(
+                    std::wstring_view(className, static_cast<std::size_t>(classNameLength)))) {
+                // Ignore intermediate taskbar/shell island transitions; wait
+                // for a real foreground app window.
+                return;
+            }
+            TapRuntime& runtime = instance();
+            if (runtime.glassActive_.load(std::memory_order_acquire)) {
+                // Only schedules coalesced work for the UI thread; no XAML
+                // access happens inside the WinEvent callback.
+                runtime.request_capsule_refresh();
+                runtime.schedule_foreground_rechecks();
             }
         } catch (...) {
         }
@@ -837,20 +887,33 @@ private:
                 foregroundHook_.reset();
                 return;
             }
-            if (foregroundHook_.handle != nullptr) {
+            bool allInstalled = true;
+            for (HWINEVENTHOOK handle : foregroundHook_.handles) {
+                if (handle == nullptr) {
+                    allInstalled = false;
+                    break;
+                }
+            }
+            if (allInstalled) {
                 return;
             }
-            const HWINEVENTHOOK hook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND,
-                                                       EVENT_SYSTEM_FOREGROUND,
-                                                       nullptr,
-                                                       &TapRuntime::foreground_event_proc,
-                                                       0,
-                                                       0,
-                                                       WINEVENT_OUTOFCONTEXT);
-            if (hook != nullptr) {
-                foregroundHook_.handle = hook;
-            } else {
-                log_.write(L"SetWinEventHook(EVENT_SYSTEM_FOREGROUND) failed (error %lu).", GetLastError());
+            foregroundHook_.reset();
+            for (std::size_t index = 0; index < kForegroundHookEventCount; ++index) {
+                const DWORD event = kForegroundHookEvents[index];
+                const HWINEVENTHOOK hook = SetWinEventHook(event,
+                                                           event,
+                                                           nullptr,
+                                                           &TapRuntime::foreground_event_proc,
+                                                           0,
+                                                           0,
+                                                           WINEVENT_OUTOFCONTEXT);
+                if (hook != nullptr) {
+                    foregroundHook_.handles[index] = hook;
+                } else {
+                    log_.write(L"SetWinEventHook(0x%04X) failed (error %lu).",
+                               static_cast<unsigned>(event),
+                               GetLastError());
+                }
             }
         } catch (...) {
             log_.write(L"update_foreground_hook threw unexpectedly.");

@@ -67,6 +67,16 @@ inline bool IsMainTaskbarFrameClass(std::wstring_view className) noexcept {
            !IsExcludedTaskbarHostClass(className);
 }
 
+/// Windows raises foreground/minimize WinEvents for intermediate taskbar or
+/// shell island windows while the user interacts with the taskbar. Those
+/// transitions must not start a pill animation until a real app window wins
+/// the foreground.
+inline bool IsIgnoredForegroundWindowClass(std::wstring_view className) noexcept {
+    return EqualsIgnoreCase(className, L"Shell_TrayWnd") ||
+           EqualsIgnoreCase(className, L"Shell_SecondaryTrayWnd") ||
+           EqualsIgnoreCase(className, L"XamlExplorerHostIslandWindow");
+}
+
 /// System tray / clock elements mark the right-hand boundary of the central
 /// taskbar buttons that the Liquid Glass capsule must wrap.
 inline bool IsTaskbarTrayMarkerClass(std::wstring_view className) noexcept {

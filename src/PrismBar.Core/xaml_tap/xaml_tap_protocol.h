@@ -54,10 +54,10 @@ inline constexpr bool IsLiquidGlassMode(FillMode mode) noexcept {
 /// a floating capsule with a 1.25 px vertical organic rim on BackgroundFill
 /// (scaled by specular intensity), a convex lens overlay, a 0.6 px inner bevel
 /// on BackgroundStroke, a composition DropShadow (ThemeShadow fallback),
-/// pointer-tracked specular reflection, a spring-driven active glass pill
-/// (~220 ms with a 2 px motion expansion), a secondary tray/clock capsule and
-/// neutralization of native square button backgrounds while keeping
-/// RunningIndicator ticks visible.
+/// pointer-tracked specular reflection, a stateful spring-driven active glass
+/// pill (~400 ms with up to 6 px velocity stretch on ~16 ms ticks at ~60 FPS), a secondary
+/// tray/clock capsule and neutralization of native square button backgrounds
+/// while keeping RunningIndicator ticks visible.
 struct OpticalRecipe {
     double tintOpacity{0.0};
     double tintLuminosityOpacity{0.0};

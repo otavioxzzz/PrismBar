@@ -156,7 +156,7 @@ HWND find_control_for_process(DWORD processId) noexcept {
     }
     HWND current = nullptr;
     for (;;) {
-        current = FindWindowExW(HWND_MESSAGE, current, xaml_tap::kControlWindowClass, nullptr);
+        current = FindWindowExW(nullptr, current, xaml_tap::kControlWindowClass, nullptr);
         if (current == nullptr) {
             return nullptr;
         }
@@ -537,7 +537,7 @@ private:
         try {
             HWND control = nullptr;
             for (;;) {
-                control = FindWindowExW(HWND_MESSAGE, control, xaml_tap::kControlWindowClass, nullptr);
+                control = FindWindowExW(nullptr, control, xaml_tap::kControlWindowClass, nullptr);
                 if (control == nullptr) {
                     break;
                 }

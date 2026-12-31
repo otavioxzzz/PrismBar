@@ -12,14 +12,15 @@ inline constexpr double kLiquidGlassTrayHorizontalPadding = 8.0;
 inline constexpr double kLiquidGlassInnerBevelInset = 1.8;
 inline constexpr double kLiquidGlassPillInset = 3.0;
 inline constexpr double kLiquidGlassPillHighlightInset = 1.15;
-inline constexpr double kLiquidGlassPillMotionExpansion = 2.0;
+inline constexpr double kLiquidGlassPillMotionExpansion = 6.0;
 inline constexpr double kLiquidGlassSpringDampingRatio = 0.72;
 inline constexpr double kLiquidGlassSpringNaturalFrequency = 36.0;
 inline constexpr double kLiquidGlassPillTickMs = 16.0;
+inline constexpr double kLiquidGlassPillMaxStepMs = 50.0;
 inline constexpr double kLiquidGlassPillSpringDampingRatio = 1.0;
-inline constexpr double kLiquidGlassPillSpringNaturalFrequency = 36.0;
+inline constexpr double kLiquidGlassPillSpringNaturalFrequency = 23.0;
 inline constexpr double kLiquidGlassPillSpringSettleEpsilon = 0.5;
-inline constexpr double kLiquidGlassPillStretchPerVelocity = 0.0005;
+inline constexpr double kLiquidGlassPillStretchPerVelocity = 0.002;
 inline constexpr double kLiquidGlassPointerSmoothingMs = 55.0;
 inline constexpr double kLiquidGlassPi = 3.14159265358979323846;
 
@@ -260,9 +261,9 @@ inline double SpringCurve(double progress) noexcept {
     return value > 0.0 ? value : 0.0;
 }
 
-/// Envelope (total width/height expansion) for the +2 px active-pill
-/// enlargement while it slides between two apps. Zero at both ends, peaking
-/// at 2 px mid-transition.
+/// Envelope (total width/height expansion) for the active-pill enlargement
+/// while it slides between two apps. Zero at both ends, peaking at
+/// kLiquidGlassPillMotionExpansion mid-transition.
 inline double PillMotionExpansionEnvelope(double progress) noexcept {
     double t = progress;
     if (!(t > 0.0) || !std::isfinite(t)) {
@@ -354,7 +355,7 @@ inline void SnapPillSpring(PillSpringState& state) noexcept {
 }
 
 /// Settled when both axes are within epsilon of their target. The 0.5 px
-/// threshold lets the renderer stop its 16 ms timer completely at rest.
+/// threshold lets the renderer stop its animation timer completely at rest.
 inline bool IsPillSpringSettled(
     const PillSpringState& state,
     double epsilon = kLiquidGlassPillSpringSettleEpsilon) noexcept {
@@ -429,8 +430,10 @@ inline void StepPillSpringAxis(double& current,
 }
 
 /// Advances both pill axes by deltaMs and returns true while the spring should
-/// keep its timer running. Once both axes settle within 0.5 px the state is
-/// snapped to the target, velocities are cleared and false is returned.
+/// keep its timer running. Each step is capped at kLiquidGlassPillMaxStepMs so
+/// a delayed message pump or stale tick timestamp can never teleport the pill
+/// in a single frame. Once both axes settle within 0.5 px the state is snapped
+/// to the target, velocities are cleared and false is returned.
 inline bool AdvancePillSpring(PillSpringState& state, double deltaMs) noexcept {
     if (!std::isfinite(state.pillCurrentLeft) || !std::isfinite(state.pillCurrentWidth) ||
         !std::isfinite(state.pillTargetLeft) || !std::isfinite(state.pillTargetWidth) ||
@@ -438,7 +441,7 @@ inline bool AdvancePillSpring(PillSpringState& state, double deltaMs) noexcept {
         return false;
     }
     if (std::isfinite(deltaMs) && deltaMs > 0.0) {
-        const double deltaSeconds = std::min(deltaMs, 1000.0) / 1000.0;
+        const double deltaSeconds = std::min(deltaMs, kLiquidGlassPillMaxStepMs) / 1000.0;
         StepPillSpringAxis(state.pillCurrentLeft, state.pillVelocityLeft, state.pillTargetLeft, deltaSeconds);
         StepPillSpringAxis(state.pillCurrentWidth, state.pillVelocityWidth, state.pillTargetWidth, deltaSeconds);
     }
@@ -449,7 +452,7 @@ inline bool AdvancePillSpring(PillSpringState& state, double deltaMs) noexcept {
     return true;
 }
 
-/// Total stretch expansion (0..2 px) proportional to horizontal speed so the
+/// Total horizontal stretch expansion (0..6 px) proportional to speed so the
 /// pill feels like a liquid drop gliding between taskbar icons.
 inline double PillVelocityStretch(double velocityLeft,
                                   double velocityWidth = 0.0) noexcept {

@@ -21,7 +21,10 @@
 namespace prism::core::xaml_tap {
 
 inline constexpr UINT_PTR kLiquidGlassAnimationTimerId = 0x4C47u;
-inline constexpr UINT kLiquidGlassAnimationTimerMs = 16u;
+// Requested WM_TIMER period. Windows rounds message timers in the background
+// Explorer process up to the ~15.6 ms system tick, so requesting 8 ms yields
+// ~16 ms ticks (~60 FPS) while the spring integrates the measured QPC delta.
+inline constexpr UINT kLiquidGlassAnimationTimerMs = 8u;
 
 /// Renders the optical Liquid Glass material exclusively for the
 /// liquid-glass-light and liquid-glass-dark modes.
@@ -43,10 +46,14 @@ inline constexpr UINT kLiquidGlassAnimationTimerMs = 16u;
 ///  - Inner crystal pill on the focused taskbar app (#42FFFFFF Light /
 ///    #2EFFFFFF Dark, 1.15 px specular gradient border #B8FFFFFF/#38FFFFFF/
 ///    #75FFFFFF plus a subtle top inner glow) driven by a stateful damped
-///    spring (~240-280 ms) on a 16 ms timer: left/width have separate current
-///    and target values plus velocities, so switching apps redirects from the
-///    intermediate position without restarting, with a slight velocity-based
-///    liquid stretch. The timer stops once both axes are within 0.5 px.
+///    spring (~400 ms visible glide) on a ~16 ms tick (~60 FPS): measurement only updates
+///    the target left/width, while Margin/Width of the injected pill are only
+///    changed inside the timer tick (except initial placement and restore).
+///    Left/width have separate current values and velocities, so switching apps
+///    redirects from the intermediate position without restarting, with an
+///    elastic horizontal velocity stretch of up to 6 px. The timer stops once
+///    both axes are within 0.5 px and a completed glide is logged as
+///    `PillAnim start -> end (frames=N)`.
 ///  - Secondary floating tray capsule wrapping the system tray/clock markers
 ///    with the same material, rim and convex lens when enabled.
 ///  - Native artifact cleanup: the native square hover/selection backgrounds
@@ -64,11 +71,20 @@ inline constexpr UINT kLiquidGlassAnimationTimerMs = 16u;
 /// restore_all() or forget_shape().
 class LiquidGlassRenderer {
 public:
+    using LogSink = void (*)(void* context, const wchar_t* message) noexcept;
+
     LiquidGlassRenderer() = default;
     ~LiquidGlassRenderer();
 
     LiquidGlassRenderer(const LiquidGlassRenderer&) = delete;
     LiquidGlassRenderer& operator=(const LiquidGlassRenderer&) = delete;
+
+    /// Installs a diagnostic sink used to record completed pill animations.
+    /// The callback must not throw and must not re-enter the renderer.
+    void set_log_sink(LogSink sink, void* context) noexcept {
+        logSink_ = sink;
+        logContext_ = context;
+    }
 
     /// Registers the shape (first call captures its original local values) and
     /// applies the glass material, organic outer rim or inner bevel.
@@ -239,6 +255,8 @@ private:
     bool start_timer(HWND window) noexcept;
     void stop_timer() noexcept;
     void ensure_tick_timer() noexcept;
+    void write_log(const wchar_t* format, ...) noexcept;
+    void reset_pill_tracking() noexcept;
 
     std::vector<GlassShape> shapes_;
     std::vector<PropertyOverride> propertyOverrides_;
@@ -287,8 +305,12 @@ private:
     PillLayout currentPill_{};
     PillLayout targetPill_{};
     PillSpringState pillSpring_{};
-    bool pillSpringUsable_{false};
+    bool pillInitialized_{false};
+    bool pillVisible_{false};
     bool pillSpringActive_{false};
+    bool pillVisualDirty_{false};
+    double pillAnimStartLeft_{0.0};
+    int pillAnimFrames_{0};
     unsigned long long animationStartTick_{0};
     bool hasLayout_{false};
     bool trayWasUsable_{false};
@@ -306,9 +328,11 @@ private:
     double hoverTargetOpacity_{0.0};
     bool hoverVisible_{false};
 
-    unsigned long long lastTick_{0};
+    double lastTickMs_{0.0};
     HWND controlWindow_{nullptr};
     AnimationTimer timer_{};
+    LogSink logSink_{nullptr};
+    void* logContext_{nullptr};
 };
 
 } // namespace prism::core::xaml_tap

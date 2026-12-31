@@ -441,7 +441,7 @@ TEST_CASE("Liquid Glass inner pill hugs the active button inside the capsule") {
     REQUIRE(PillMotionExpansionEnvelope(0.0) == 0.0);
     REQUIRE(PillMotionExpansionEnvelope(1.0) == 0.0);
     REQUIRE(PillMotionExpansionEnvelope(-0.5) == 0.0);
-    REQUIRE(std::abs(PillMotionExpansionEnvelope(0.5) - 2.0) <= 1e-9);
+    REQUIRE(std::abs(PillMotionExpansionEnvelope(0.5) - 6.0) <= 1e-9);
     REQUIRE(PillMotionExpansionEnvelope(0.25) > 0.0);
     REQUIRE(PillMotionExpansionEnvelope(0.25) < PillMotionExpansionEnvelope(0.5));
     REQUIRE(PillMotionExpansionEnvelope(0.75) > 0.0);
@@ -583,8 +583,10 @@ TEST_CASE("Liquid Glass spring motion settles in ~220 ms with slight overshoot")
 TEST_CASE("Liquid Glass active pill spring glides continuously between distant buttons") {
     REQUIRE(kLiquidGlassPillTickMs == 16.0);
     REQUIRE(kLiquidGlassPillSpringDampingRatio == 1.0);
-    REQUIRE(kLiquidGlassPillSpringNaturalFrequency == 36.0);
+    REQUIRE(kLiquidGlassPillSpringNaturalFrequency == 23.0);
     REQUIRE(kLiquidGlassPillSpringSettleEpsilon == 0.5);
+    REQUIRE(kLiquidGlassPillMotionExpansion == 6.0);
+    REQUIRE(kLiquidGlassPillStretchPerVelocity == 0.002);
 
     PillSpringState spring = MakePillSpringState(100.0, 48.0);
     REQUIRE(spring.pillCurrentLeft == 100.0);
@@ -632,8 +634,9 @@ TEST_CASE("Liquid Glass active pill spring glides continuously between distant b
     }
     REQUIRE(settleTicks > 0);
     const double settleMs = settleTicks * kLiquidGlassPillTickMs;
-    REQUIRE(settleMs >= 240.0);
-    REQUIRE(settleMs <= 280.0);
+    REQUIRE(settleTicks >= 20);
+    REQUIRE(settleMs >= 360.0);
+    REQUIRE(settleMs <= 440.0);
     REQUIRE(std::abs(spring.pillCurrentLeft - 460.0) <= 0.5);
     REQUIRE(spring.pillCurrentLeft == spring.pillTargetLeft);
     REQUIRE(spring.pillCurrentWidth == spring.pillTargetWidth);
@@ -681,7 +684,7 @@ TEST_CASE("Liquid Glass active pill redirects mid-flight without restarting from
     REQUIRE(spring.pillTargetLeft == 160.0);
 
     REQUIRE(AdvancePillSpring(spring, kLiquidGlassPillTickMs));
-    REQUIRE(std::abs(spring.pillCurrentLeft - intermediateLeft) < 15.0);
+    REQUIRE(std::abs(spring.pillCurrentLeft - intermediateLeft) < 40.0);
     REQUIRE(spring.pillCurrentLeft > 160.0);
     REQUIRE(spring.pillVelocityLeft < intermediateVelocity);
 
@@ -707,6 +710,22 @@ TEST_CASE("Liquid Glass active pill redirects mid-flight without restarting from
     REQUIRE(PillVelocityStretch(std::numeric_limits<double>::quiet_NaN()) == 0.0);
     REQUIRE(PillVelocityStretch(0.0) == 0.0);
     REQUIRE(PillVelocityStretch(100000.0) == kLiquidGlassPillMotionExpansion);
+    REQUIRE(std::abs(PillVelocityStretch(100000.0) - 6.0) <= 1e-9);
+
+    // A stale tick delta must never teleport the pill in a single step.
+    PillSpringState capped = MakePillSpringState(100.0, 48.0);
+    SetPillSpringTarget(capped, 460.0, 48.0);
+    REQUIRE(AdvancePillSpring(capped, 5000.0));
+    REQUIRE(capped.pillCurrentLeft > 100.0);
+    REQUIRE(capped.pillCurrentLeft < 240.0);
+}
+
+TEST_CASE("Liquid Glass ignores intermediate shell windows for foreground rechecks") {
+    REQUIRE(IsIgnoredForegroundWindowClass(L"Shell_TrayWnd"));
+    REQUIRE(IsIgnoredForegroundWindowClass(L"Shell_SecondaryTrayWnd"));
+    REQUIRE(IsIgnoredForegroundWindowClass(L"XamlExplorerHostIslandWindow"));
+    REQUIRE_FALSE(IsIgnoredForegroundWindowClass(L"Chrome_WidgetWin_1"));
+    REQUIRE_FALSE(IsIgnoredForegroundWindowClass(L""));
 }
 
 TEST_CASE("Liquid Glass renderer spacing and pointer constants match the optical recipe") {
@@ -716,7 +735,7 @@ TEST_CASE("Liquid Glass renderer spacing and pointer constants match the optical
     REQUIRE(kLiquidGlassInnerBevelInset == 1.8);
     REQUIRE(kLiquidGlassPillInset == 3.0);
     REQUIRE(kLiquidGlassPillHighlightInset == 1.15);
-    REQUIRE(kLiquidGlassPillMotionExpansion == 2.0);
+    REQUIRE(kLiquidGlassPillMotionExpansion == 6.0);
     REQUIRE(kLiquidGlassPointerSmoothingMs == 55.0);
 }
 
