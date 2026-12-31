@@ -605,7 +605,7 @@
 
         <controls:SettingsCard
           Header="Opacidade e intensidade"
-          Description="Escala proporcional a partir de 0% (apenas desfoque puro): Blur usa TintOpacity até 0.65 e TintLuminosityOpacity até 0.55 (sem borda); Acrylic usa TintOpacity até 0.45 e TintLuminosityOpacity até 0.18 (borda superior de 1px); Liquid Glass (Claro) usa tinta #FFFFFF com TintOpacity até 0.06 e TintLuminosityOpacity até 0.15 (borda #A8FFFFFF topo/#65FFFFFF base); Liquid Glass (Escuro) usa tinta #0B0E14 com TintOpacity até 0.14 e TintLuminosityOpacity até 0.18 (borda #78FFFFFF topo/#45FFFFFF base); ambos com cápsula flutuante ultra-transparente de borda orgânica 1.25 px com laterais #06FFFFFF, lente convexa interna (#42FFFFFF → #00FFFFFF), bisel interno sutil de 0.6 px, reflexo especular no ponteiro, pílula de cristal com fundo #42FFFFFF/#2EFFFFFF, borda em gradiente #B8FFFFFF/#38FFFFFF/#75FFFFFF de 1.15 px, brilho interno superior #30FFFFFF e mola de ~220 ms, cápsula na bandeja/relógio e neutralização apenas dos fundos quadrados nativos de TaskListButton/ExperienceToggleButton mantendo ícones e RunningIndicator visíveis."
+          Description="Ajusta a força da cor e do vidro na barra de tarefas (0% aplica apenas desfoque puro)."
           CornerRadius="8">
           <controls:SettingsCard.HeaderIcon>
             <FontIcon Glyph="&#xE706;" />
@@ -675,12 +675,29 @@
                   Style="{StaticResource BodyStrongTextBlockStyle}" />
               </StackPanel>
             </Grid>
-            <ToggleSwitch
-              Header="Cápsula na Bandeja/Relógio"
-              OnContent="Ativada"
-              OffContent="Desativada"
-              IsOn="{x:Bind ViewModel.TrayCapsule, Mode=TwoWay}"
-              AutomationProperties.Name="Cápsula na Bandeja/Relógio" />
+            <Grid ColumnSpacing="16">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <StackPanel Spacing="2" VerticalAlignment="Center">
+                <TextBlock
+                  Text="Cápsula na Bandeja/Relógio"
+                  Style="{StaticResource BodyStrongTextBlockStyle}" />
+                <TextBlock
+                  Text="Adiciona uma cápsula flutuante ao redor dos ícones da bandeja e do relógio."
+                  TextWrapping="Wrap"
+                  Style="{StaticResource CaptionTextBlockStyle}"
+                  Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+              </StackPanel>
+              <ToggleSwitch
+                Grid.Column="1"
+                OnContent="Ativada"
+                OffContent="Desativada"
+                IsOn="{x:Bind ViewModel.TrayCapsule, Mode=TwoWay}"
+                VerticalAlignment="Center"
+                AutomationProperties.Name="Cápsula na Bandeja/Relógio" />
+            </Grid>
           </StackPanel>
         </controls:SettingsCard>
 
