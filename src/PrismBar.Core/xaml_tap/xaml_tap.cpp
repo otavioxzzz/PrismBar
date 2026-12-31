@@ -10,12 +10,14 @@
 // liquid-glass-light/liquid-glass-dark (ultra-transparent floating capsule
 // with a 1.25 px vertical organic rim scaled by specular intensity, convex lens
 // overlay, 0.6 px inner bevel, composition DropShadow with ThemeShadow
-// fallback, pointer-tracked specular reflection, spring-driven active crystal
-// pill (~220 ms, +2 px while moving), secondary tray/clock capsule,
+// fallback, pointer-tracked specular reflection, stateful damped-spring active
+// crystal pill (~240-280 ms on a 16 ms timer, velocity stretch, continuous
+// mid-flight retargeting, stops within 0.5 px), secondary tray/clock capsule,
 // neutralization of native square TaskListButton/ExperienceToggleButton
 // backgrounds while keeping RunningIndicator ticks visible, and a foreground
-// WinEvent hook that only schedules refreshes), and temporarily blocks
-// Explorer's own SetWindowCompositionAttribute calls while an effect is active.
+// WinEvent hook that only schedules coalesced WM_APP refreshes), and temporarily
+// blocks Explorer's own SetWindowCompositionAttribute calls while an effect is
+// active.
 //
 // Design notes are based on the public XAML Diagnostics TAP pattern (notably
 // TranslucentTB and ClearBar, MIT). Every WinRT/XAML entry point is guarded with
@@ -570,8 +572,9 @@ private:
                     if (!stillAnimating && tap::IsLiquidGlassMode(mode_)) {
                         // Taskbar buttons can still be mid-layout when the
                         // remove/add notification arrives; re-measure once the
-                        // capsule animation settles so the capsule hugs the
-                        // final icon row.
+                        // capsule/pill animation settles so the capsule hugs
+                        // the final icon row. The renderer timer is already
+                        // stopped at 0.5 px, so this does not keep it alive.
                         refresh_capsule();
                     }
                     return 0;

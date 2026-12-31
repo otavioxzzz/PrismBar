@@ -21,7 +21,7 @@
 namespace prism::core::xaml_tap {
 
 inline constexpr UINT_PTR kLiquidGlassAnimationTimerId = 0x4C47u;
-inline constexpr UINT kLiquidGlassAnimationTimerMs = 15u;
+inline constexpr UINT kLiquidGlassAnimationTimerMs = 16u;
 
 /// Renders the optical Liquid Glass material exclusively for the
 /// liquid-glass-light and liquid-glass-dark modes.
@@ -42,9 +42,11 @@ inline constexpr UINT kLiquidGlassAnimationTimerMs = 15u;
 ///    smoothly interpolated horizontal luminous highlight inside the capsule.
 ///  - Inner crystal pill on the focused taskbar app (#42FFFFFF Light /
 ///    #2EFFFFFF Dark, 1.15 px specular gradient border #B8FFFFFF/#38FFFFFF/
-///    #75FFFFFF plus a subtle top inner glow) that slides with a slightly
-///    overshooting spring (~220 ms) and expands by 2 px while moving between
-///    apps.
+///    #75FFFFFF plus a subtle top inner glow) driven by a stateful damped
+///    spring (~240-280 ms) on a 16 ms timer: left/width have separate current
+///    and target values plus velocities, so switching apps redirects from the
+///    intermediate position without restarting, with a slight velocity-based
+///    liquid stretch. The timer stops once both axes are within 0.5 px.
 ///  - Secondary floating tray capsule wrapping the system tray/clock markers
 ///    with the same material, rim and convex lens when enabled.
 ///  - Native artifact cleanup: the native square hover/selection backgrounds
@@ -216,6 +218,24 @@ private:
                            winrt::Windows::UI::Xaml::DependencyProperty const& property,
                            winrt::Windows::Foundation::IInspectable const& value) noexcept;
 
+    /// RAII owner for the animation timer: KillTimer is guaranteed on reset,
+    /// Restore and renderer destruction.
+    struct AnimationTimer {
+        HWND window{nullptr};
+
+        AnimationTimer() = default;
+        AnimationTimer(const AnimationTimer&) = delete;
+        AnimationTimer& operator=(const AnimationTimer&) = delete;
+        ~AnimationTimer() { reset(); }
+
+        void reset() noexcept {
+            if (window != nullptr) {
+                (void)KillTimer(window, kLiquidGlassAnimationTimerId);
+                window = nullptr;
+            }
+        }
+    };
+
     bool start_timer(HWND window) noexcept;
     void stop_timer() noexcept;
     void ensure_tick_timer() noexcept;
@@ -266,13 +286,13 @@ private:
     CapsuleLayout animationStartTray_{};
     PillLayout currentPill_{};
     PillLayout targetPill_{};
-    PillLayout animationStartPill_{};
+    PillSpringState pillSpring_{};
+    bool pillSpringUsable_{false};
+    bool pillSpringActive_{false};
     unsigned long long animationStartTick_{0};
     bool hasLayout_{false};
     bool trayWasUsable_{false};
     bool animating_{false};
-    bool pillMotion_{false};
-    bool trayMotion_{false};
 
     // Pointer specular reflection state (normalized focus 0..1 inside capsule).
     double pointerFocus_{0.5};
@@ -288,7 +308,7 @@ private:
 
     unsigned long long lastTick_{0};
     HWND controlWindow_{nullptr};
-    HWND timerWindow_{nullptr};
+    AnimationTimer timer_{};
 };
 
 } // namespace prism::core::xaml_tap

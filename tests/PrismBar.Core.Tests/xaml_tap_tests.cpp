@@ -580,6 +580,135 @@ TEST_CASE("Liquid Glass spring motion settles in ~220 ms with slight overshoot")
     REQUIRE(InterpolateCapsuleLayout(trayFrom, trayTo, 1.0).left == trayTo.left);
 }
 
+TEST_CASE("Liquid Glass active pill spring glides continuously between distant buttons") {
+    REQUIRE(kLiquidGlassPillTickMs == 16.0);
+    REQUIRE(kLiquidGlassPillSpringDampingRatio == 1.0);
+    REQUIRE(kLiquidGlassPillSpringNaturalFrequency == 36.0);
+    REQUIRE(kLiquidGlassPillSpringSettleEpsilon == 0.5);
+
+    PillSpringState spring = MakePillSpringState(100.0, 48.0);
+    REQUIRE(spring.pillCurrentLeft == 100.0);
+    REQUIRE(spring.pillCurrentWidth == 48.0);
+    REQUIRE(spring.pillTargetLeft == 100.0);
+    REQUIRE(spring.pillTargetWidth == 48.0);
+    REQUIRE(spring.pillVelocityLeft == 0.0);
+    REQUIRE(spring.pillVelocityWidth == 0.0);
+
+    // Simulates switching from Chrome to Steam (~360 px apart) without ever
+    // teleporting the pill to the destination.
+    SetPillSpringTarget(spring, 460.0, 48.0);
+    REQUIRE(spring.pillCurrentLeft == 100.0);
+    REQUIRE(spring.pillTargetLeft == 460.0);
+
+    const PillLayout geometry{0.0, 7.0, 48.0, 34.0, 17.0, 7.0};
+    int settleTicks = 0;
+    double previousLeft = spring.pillCurrentLeft;
+    for (int tick = 1; tick <= 60; ++tick) {
+        const bool moving = AdvancePillSpring(spring, kLiquidGlassPillTickMs);
+        if (tick == 1) {
+            REQUIRE(spring.pillCurrentLeft > previousLeft);
+            REQUIRE(spring.pillCurrentLeft < 200.0);
+            REQUIRE(spring.pillCurrentLeft < 460.0);
+            REQUIRE(spring.pillVelocityLeft > 0.0);
+            const double stretch = PillVelocityStretch(spring.pillVelocityLeft);
+            REQUIRE(stretch > 0.0);
+            REQUIRE(stretch <= kLiquidGlassPillMotionExpansion);
+            const PillLayout composed = ComposePillSpringLayout(geometry, spring);
+            REQUIRE(IsUsablePill(composed));
+            REQUIRE(composed.left < spring.pillCurrentLeft);
+            REQUIRE(composed.width > spring.pillCurrentWidth);
+            REQUIRE(composed.width <= spring.pillCurrentWidth + kLiquidGlassPillMotionExpansion + 1e-9);
+            REQUIRE(composed.height > geometry.height);
+            REQUIRE(std::abs(composed.radius - (composed.height / 2.0)) <= 1e-9);
+        }
+        if (!moving) {
+            settleTicks = tick;
+            break;
+        }
+        REQUIRE(spring.pillCurrentLeft >= previousLeft);
+        REQUIRE(spring.pillCurrentLeft <= 460.0);
+        REQUIRE(spring.pillCurrentWidth == 48.0);
+        previousLeft = spring.pillCurrentLeft;
+    }
+    REQUIRE(settleTicks > 0);
+    const double settleMs = settleTicks * kLiquidGlassPillTickMs;
+    REQUIRE(settleMs >= 240.0);
+    REQUIRE(settleMs <= 280.0);
+    REQUIRE(std::abs(spring.pillCurrentLeft - 460.0) <= 0.5);
+    REQUIRE(spring.pillCurrentLeft == spring.pillTargetLeft);
+    REQUIRE(spring.pillCurrentWidth == spring.pillTargetWidth);
+    REQUIRE(spring.pillVelocityLeft == 0.0);
+    REQUIRE(spring.pillVelocityWidth == 0.0);
+    REQUIRE(IsPillSpringSettled(spring));
+    REQUIRE_FALSE(AdvancePillSpring(spring, kLiquidGlassPillTickMs));
+    REQUIRE(spring.pillCurrentLeft == 460.0);
+
+    // Width changes use the same spring and settle smoothly as well.
+    PillSpringState widthSpring = MakePillSpringState(300.0, 44.0);
+    SetPillSpringTarget(widthSpring, 300.0, 60.0);
+    bool widthSettled = false;
+    for (int tick = 0; tick < 60; ++tick) {
+        widthSettled = !AdvancePillSpring(widthSpring, kLiquidGlassPillTickMs);
+        REQUIRE(widthSpring.pillCurrentWidth >= 44.0);
+        REQUIRE(widthSpring.pillCurrentWidth <= 60.0 + 1e-9);
+        if (widthSettled) {
+            break;
+        }
+    }
+    REQUIRE(widthSettled);
+    REQUIRE(widthSpring.pillCurrentWidth == 60.0);
+    REQUIRE(widthSpring.pillVelocityWidth == 0.0);
+}
+
+TEST_CASE("Liquid Glass active pill redirects mid-flight without restarting from zero") {
+    PillSpringState spring = MakePillSpringState(100.0, 48.0);
+    SetPillSpringTarget(spring, 460.0, 48.0);
+    for (int tick = 0; tick < 4; ++tick) {
+        REQUIRE(AdvancePillSpring(spring, kLiquidGlassPillTickMs));
+    }
+    const double intermediateLeft = spring.pillCurrentLeft;
+    const double intermediateVelocity = spring.pillVelocityLeft;
+    REQUIRE(intermediateLeft > 100.0);
+    REQUIRE(intermediateLeft < 460.0);
+    REQUIRE(intermediateVelocity > 0.0);
+
+    // Third app clicked mid-flight: only the target changes. Position and
+    // velocity stay continuous, so the next tick moves smoothly rather than
+    // teleporting or resetting the spring from zero.
+    SetPillSpringTarget(spring, 160.0, 48.0);
+    REQUIRE(spring.pillCurrentLeft == intermediateLeft);
+    REQUIRE(spring.pillVelocityLeft == intermediateVelocity);
+    REQUIRE(spring.pillTargetLeft == 160.0);
+
+    REQUIRE(AdvancePillSpring(spring, kLiquidGlassPillTickMs));
+    REQUIRE(std::abs(spring.pillCurrentLeft - intermediateLeft) < 15.0);
+    REQUIRE(spring.pillCurrentLeft > 160.0);
+    REQUIRE(spring.pillVelocityLeft < intermediateVelocity);
+
+    bool settled = false;
+    for (int tick = 0; tick < 90; ++tick) {
+        if (!AdvancePillSpring(spring, kLiquidGlassPillTickMs)) {
+            settled = true;
+            break;
+        }
+        REQUIRE(spring.pillTargetLeft == 160.0);
+    }
+    REQUIRE(settled);
+    REQUIRE(spring.pillCurrentLeft == 160.0);
+    REQUIRE(spring.pillTargetWidth == spring.pillCurrentWidth);
+    REQUIRE(IsPillSpringSettled(spring));
+
+    // Invalid targets are ignored and invalid geometry fails closed.
+    const double keptTarget = spring.pillTargetLeft;
+    SetPillSpringTarget(spring, std::numeric_limits<double>::quiet_NaN(), 60.0);
+    SetPillSpringTarget(spring, 200.0, 0.0);
+    REQUIRE(spring.pillTargetLeft == keptTarget);
+    REQUIRE_FALSE(IsUsablePill(ComposePillSpringLayout(PillLayout{}, spring)));
+    REQUIRE(PillVelocityStretch(std::numeric_limits<double>::quiet_NaN()) == 0.0);
+    REQUIRE(PillVelocityStretch(0.0) == 0.0);
+    REQUIRE(PillVelocityStretch(100000.0) == kLiquidGlassPillMotionExpansion);
+}
+
 TEST_CASE("Liquid Glass renderer spacing and pointer constants match the optical recipe") {
     REQUIRE(kLiquidGlassCapsuleVerticalMargin == 2.0);
     REQUIRE(kLiquidGlassCapsuleHorizontalPadding == 12.0);

@@ -460,26 +460,28 @@ bool LiquidGlassRenderer::refresh_layout(HWND controlWindow,
             targetLayout_ = layout;
             currentPill_ = pill;
             targetPill_ = pill;
-            animationStartPill_ = pill;
+            pillSpring_ = MakePillSpringState(pill.left, pill.width);
+            pillSpringUsable_ = pillValid;
+            pillSpringActive_ = false;
             currentTray_ = tray;
             targetTray_ = tray;
             animationStartTray_ = tray;
             trayWasUsable_ = trayValid;
             hasLayout_ = true;
             animating_ = false;
-            pillMotion_ = false;
-            trayMotion_ = false;
             apply_layout_to_all(layout);
             apply_tray_layout(tray);
             apply_pill_layout(pill);
             return true;
         }
 
-        const bool capsuleSameAsTarget = layouts_close(layout, targetLayout_);
-        const bool pillChanged =
+        const bool capsuleTargetChanged = !layouts_close(layout, targetLayout_);
+        const bool pillTargetChanged =
             (pillValid != previousPillVisible) ||
             (pillValid && previousPillVisible && !pills_close(pill, targetPill_));
-        const bool capsuleChanged = !capsuleSameAsTarget;
+        const bool trayTargetChanged =
+            (trayValid != previousTrayVisible) ||
+            (trayValid && previousTrayVisible && !layouts_close(tray, targetTray_));
 
         targetLayout_ = layout;
         targetPill_ = pill;
@@ -488,11 +490,11 @@ bool LiquidGlassRenderer::refresh_layout(HWND controlWindow,
         if (!animate) {
             stop_timer();
             animating_ = false;
-            pillMotion_ = false;
-            trayMotion_ = false;
+            pillSpringActive_ = false;
             currentLayout_ = layout;
             currentPill_ = pill;
-            animationStartPill_ = pill;
+            pillSpring_ = MakePillSpringState(pill.left, pill.width);
+            pillSpringUsable_ = pillValid;
             currentTray_ = tray;
             animationStartTray_ = tray;
             trayWasUsable_ = trayValid;
@@ -502,7 +504,7 @@ bool LiquidGlassRenderer::refresh_layout(HWND controlWindow,
             return true;
         }
 
-        bool trayNeedsAnimation = false;
+        bool trayAnimationRequested = false;
         if (!trayValid) {
             currentTray_ = CapsuleLayout{};
             animationStartTray_ = CapsuleLayout{};
@@ -514,50 +516,75 @@ bool LiquidGlassRenderer::refresh_layout(HWND controlWindow,
             trayWasUsable_ = true;
             apply_tray_layout(tray);
         } else {
-            trayNeedsAnimation = !layouts_close(currentTray_, tray);
-            animationStartTray_ = currentTray_;
             trayWasUsable_ = true;
+            if (trayTargetChanged) {
+                trayAnimationRequested = true;
+            }
         }
 
-        if (!capsuleChanged && !pillChanged && !trayNeedsAnimation) {
+        if (!pillValid) {
+            pillSpringActive_ = false;
+            pillSpringUsable_ = false;
+            pillSpring_ = PillSpringState{};
+            currentPill_ = PillLayout{};
+            apply_pill_layout(PillLayout{});
+        } else if (!previousPillVisible || !pillSpringUsable_) {
+            // First appearance: show under the active icon immediately (never
+            // fly in from an unrelated position), then animate later changes.
+            pillSpring_ = MakePillSpringState(pill.left, pill.width);
+            pillSpringUsable_ = true;
+            pillSpringActive_ = false;
+            currentPill_ = pill;
+            apply_pill_layout(pill);
+        } else {
+            // Only update the target. Current position and velocity stay
+            // untouched so a third app clicked mid-flight redirects smoothly
+            // from the intermediate position without restarting.
+            SetPillSpringTarget(pillSpring_, pill.left, pill.width);
+            if (IsPillSpringSettled(pillSpring_)) {
+                SnapPillSpring(pillSpring_);
+                pillSpringActive_ = false;
+                currentPill_ = pill;
+                apply_pill_layout(currentPill_);
+            } else {
+                pillSpringUsable_ = true;
+                pillSpringActive_ = true;
+                currentPill_ = ComposePillSpringLayout(pill, pillSpring_);
+                apply_pill_layout(currentPill_);
+            }
+        }
+
+        const bool capsuleNeedsAnimation = capsuleTargetChanged;
+        if (capsuleNeedsAnimation || trayAnimationRequested) {
+            // Restart the progress-based capsule/tray transition from their
+            // current visual values; the pill keeps its independent spring.
+            animationStartLayout_ = currentLayout_;
+            animationStartTray_ = currentTray_;
+            animationStartTick_ = GetTickCount64();
+            animating_ = true;
+        }
+
+        if (!capsuleNeedsAnimation && !trayAnimationRequested &&
+            !pillSpringActive_ && !pillTargetChanged) {
             return true;
         }
 
-        bool pillNeedsAnimation = false;
-        if (!pillValid) {
-            currentPill_ = PillLayout{};
-            animationStartPill_ = PillLayout{};
-            apply_pill_layout(PillLayout{});
-        } else if (!previousPillVisible) {
-            currentPill_ = pill;
-            animationStartPill_ = pill;
-            apply_pill_layout(pill);
-        } else {
-            pillNeedsAnimation = !pills_close(currentPill_, pill);
-            animationStartPill_ = currentPill_;
-        }
-
-        animationStartLayout_ = currentLayout_;
-        if (pillValid && previousPillVisible) {
-            animationStartPill_ = currentPill_;
-        }
-        animationStartTick_ = GetTickCount64();
-        lastTick_ = 0;
-        animating_ = true;
-        pillMotion_ = pillValid && previousPillVisible && pillNeedsAnimation;
-        trayMotion_ = trayNeedsAnimation;
-        if (!start_timer(controlWindow)) {
+        const bool needsTimer = animating_ || pillSpringActive_;
+        const HWND timerTarget = controlWindow != nullptr ? controlWindow : controlWindow_;
+        if (needsTimer && !start_timer(timerTarget)) {
+            // Fail safe: if the timer cannot start, snap to the final layout
+            // instead of leaving the pill frozen mid-flight.
             animating_ = false;
-            pillMotion_ = false;
-            trayMotion_ = false;
+            pillSpringActive_ = false;
             currentLayout_ = layout;
-            currentPill_ = pill;
-            animationStartPill_ = pill;
+            currentPill_ = pillValid ? pill : PillLayout{};
+            pillSpring_ = MakePillSpringState(currentPill_.left, currentPill_.width);
+            pillSpringUsable_ = pillValid;
             currentTray_ = tray;
             animationStartTray_ = tray;
             trayWasUsable_ = trayValid;
             apply_layout_to_all(layout);
-            apply_pill_layout(pill);
+            apply_pill_layout(currentPill_);
             apply_tray_layout(tray);
         }
         return true;
@@ -571,7 +598,7 @@ bool LiquidGlassRenderer::tick_animation() noexcept {
         const unsigned long long now = GetTickCount64();
         const double deltaMs = lastTick_ != 0 && now >= lastTick_
             ? static_cast<double>(now - lastTick_)
-            : 15.0;
+            : kLiquidGlassPillTickMs;
         lastTick_ = now;
 
         bool running = false;
@@ -583,15 +610,6 @@ bool LiquidGlassRenderer::tick_animation() noexcept {
             const double progress = raw >= 1.0 ? 1.0 : (raw <= 0.0 ? 0.0 : raw);
             currentLayout_ = InterpolateCapsuleLayout(animationStartLayout_, targetLayout_, progress);
             apply_layout_to_all(currentLayout_);
-            if (IsUsablePill(targetPill_)) {
-                currentPill_ = IsUsablePill(animationStartPill_)
-                    ? InterpolatePillLayout(animationStartPill_, targetPill_, progress, pillMotion_)
-                    : targetPill_;
-                apply_pill_layout(currentPill_);
-            } else {
-                currentPill_ = PillLayout{};
-                apply_pill_layout(PillLayout{});
-            }
             if (capsules_usable(targetTray_)) {
                 currentTray_ = capsules_usable(animationStartTray_)
                     ? InterpolateCapsuleLayout(animationStartTray_, targetTray_, progress)
@@ -603,16 +621,29 @@ bool LiquidGlassRenderer::tick_animation() noexcept {
             }
             if (progress >= 1.0) {
                 currentLayout_ = targetLayout_;
-                currentPill_ = targetPill_;
                 currentTray_ = targetTray_;
                 apply_layout_to_all(currentLayout_);
-                apply_pill_layout(currentPill_);
                 apply_tray_layout(currentTray_);
                 animating_ = false;
-                pillMotion_ = false;
-                trayMotion_ = false;
             } else {
                 running = true;
+            }
+        }
+
+        if (pillSpringActive_) {
+            if (!pillSpringUsable_ || !IsUsablePill(targetPill_)) {
+                pillSpringActive_ = false;
+            } else {
+                const bool stillMoving = AdvancePillSpring(pillSpring_, deltaMs);
+                if (stillMoving) {
+                    currentPill_ = ComposePillSpringLayout(targetPill_, pillSpring_);
+                    apply_pill_layout(currentPill_);
+                    running = true;
+                } else {
+                    pillSpringActive_ = false;
+                    currentPill_ = targetPill_;
+                    apply_pill_layout(currentPill_);
+                }
             }
         }
 
@@ -625,6 +656,7 @@ bool LiquidGlassRenderer::tick_animation() noexcept {
         return true;
     } catch (...) {
         animating_ = false;
+        pillSpringActive_ = false;
         stop_timer();
         return false;
     }
@@ -648,20 +680,21 @@ void LiquidGlassRenderer::forget_shape(wuxs::Shape const& shape) noexcept {
             return;
         }
         if (wasReference) {
+            stop_timer();
             remove_overlays();
             remove_composition_shadow();
             restore_artifacts();
             release_button_hover();
             hasLayout_ = false;
             animating_ = false;
-            pillMotion_ = false;
-            trayMotion_ = false;
+            pillSpringActive_ = false;
+            pillSpringUsable_ = false;
+            pillSpring_ = PillSpringState{};
             currentLayout_ = CapsuleLayout{};
             targetLayout_ = CapsuleLayout{};
             animationStartLayout_ = CapsuleLayout{};
             currentPill_ = PillLayout{};
             targetPill_ = PillLayout{};
-            animationStartPill_ = PillLayout{};
             currentTray_ = CapsuleLayout{};
             targetTray_ = CapsuleLayout{};
             animationStartTray_ = CapsuleLayout{};
@@ -676,12 +709,14 @@ void LiquidGlassRenderer::forget_shape(wuxs::Shape const& shape) noexcept {
             release_button_hover();
             hasLayout_ = false;
             animating_ = false;
+            pillSpringActive_ = false;
+            pillSpringUsable_ = false;
+            pillSpring_ = PillSpringState{};
             currentLayout_ = CapsuleLayout{};
             targetLayout_ = CapsuleLayout{};
             animationStartLayout_ = CapsuleLayout{};
             currentPill_ = PillLayout{};
             targetPill_ = PillLayout{};
-            animationStartPill_ = PillLayout{};
             currentTray_ = CapsuleLayout{};
             targetTray_ = CapsuleLayout{};
             animationStartTray_ = CapsuleLayout{};
@@ -695,8 +730,9 @@ void LiquidGlassRenderer::forget_shape(wuxs::Shape const& shape) noexcept {
 void LiquidGlassRenderer::restore_all() noexcept {
     stop_timer();
     animating_ = false;
-    pillMotion_ = false;
-    trayMotion_ = false;
+    pillSpringActive_ = false;
+    pillSpringUsable_ = false;
+    pillSpring_ = PillSpringState{};
     release_pointer_hooks();
     release_button_hover();
     restore_artifacts();
@@ -713,7 +749,6 @@ void LiquidGlassRenderer::restore_all() noexcept {
     animationStartLayout_ = CapsuleLayout{};
     currentPill_ = PillLayout{};
     targetPill_ = PillLayout{};
-    animationStartPill_ = PillLayout{};
     currentTray_ = CapsuleLayout{};
     targetTray_ = CapsuleLayout{};
     animationStartTray_ = CapsuleLayout{};
@@ -1987,32 +2022,29 @@ bool LiquidGlassRenderer::start_timer(HWND window) noexcept {
     if (window == nullptr) {
         return false;
     }
-    if (timerWindow_ == window) {
+    if (timer_.window == window) {
         return true;
     }
-    if (timerWindow_ != nullptr) {
-        stop_timer();
-    }
+    timer_.reset();
     const UINT_PTR result = SetTimer(window, kLiquidGlassAnimationTimerId, kLiquidGlassAnimationTimerMs, nullptr);
     if (result == 0) {
         return false;
     }
-    timerWindow_ = window;
+    timer_.window = window;
     lastTick_ = 0;
     return true;
 }
 
 void LiquidGlassRenderer::stop_timer() noexcept {
-    if (timerWindow_ != nullptr) {
-        KillTimer(timerWindow_, kLiquidGlassAnimationTimerId);
-        timerWindow_ = nullptr;
+    if (timer_.window != nullptr) {
+        timer_.reset();
         lastTick_ = 0;
     }
 }
 
 void LiquidGlassRenderer::ensure_tick_timer() noexcept {
     try {
-        if (timerWindow_ == nullptr && controlWindow_ != nullptr) {
+        if (timer_.window == nullptr && controlWindow_ != nullptr) {
             (void)start_timer(controlWindow_);
         }
     } catch (...) {

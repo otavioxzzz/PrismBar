@@ -15,6 +15,11 @@ inline constexpr double kLiquidGlassPillHighlightInset = 1.15;
 inline constexpr double kLiquidGlassPillMotionExpansion = 2.0;
 inline constexpr double kLiquidGlassSpringDampingRatio = 0.72;
 inline constexpr double kLiquidGlassSpringNaturalFrequency = 36.0;
+inline constexpr double kLiquidGlassPillTickMs = 16.0;
+inline constexpr double kLiquidGlassPillSpringDampingRatio = 1.0;
+inline constexpr double kLiquidGlassPillSpringNaturalFrequency = 36.0;
+inline constexpr double kLiquidGlassPillSpringSettleEpsilon = 0.5;
+inline constexpr double kLiquidGlassPillStretchPerVelocity = 0.0005;
 inline constexpr double kLiquidGlassPointerSmoothingMs = 55.0;
 inline constexpr double kLiquidGlassPi = 3.14159265358979323846;
 
@@ -299,6 +304,203 @@ inline PillLayout InterpolatePillLayout(const PillLayout& from,
         result = ExpandPillLayout(result, PillMotionExpansionEnvelope(progress));
     }
     return result;
+}
+
+/// Stateful spring simulation for the active pill. Position and width keep
+/// their own velocity so redirecting to a third app mid-flight is continuous
+/// (no snap and no restart from zero). Current state is intentionally separate
+/// from the target so callers only update pillTargetLeft/pillTargetWidth on
+/// foreground changes.
+struct PillSpringState {
+    double pillCurrentLeft{0.0};
+    double pillCurrentWidth{0.0};
+    double pillVelocityLeft{0.0};
+    double pillVelocityWidth{0.0};
+    double pillTargetLeft{0.0};
+    double pillTargetWidth{0.0};
+};
+
+/// Creates an idle spring anchored at the provided geometry.
+inline PillSpringState MakePillSpringState(double left, double width) noexcept {
+    PillSpringState state{};
+    if (std::isfinite(left) && std::isfinite(width) && width > 0.0) {
+        state.pillCurrentLeft = left;
+        state.pillTargetLeft = left;
+        state.pillCurrentWidth = width;
+        state.pillTargetWidth = width;
+    }
+    return state;
+}
+
+/// Updates only the target; current position and velocity are preserved.
+inline void SetPillSpringTarget(PillSpringState& state,
+                                double targetLeft,
+                                double targetWidth) noexcept {
+    if (!std::isfinite(targetLeft) || !std::isfinite(targetWidth) || targetWidth <= 0.0) {
+        return;
+    }
+    state.pillTargetLeft = targetLeft;
+    state.pillTargetWidth = targetWidth;
+}
+
+/// Snaps current values to the target and clears both velocities.
+inline void SnapPillSpring(PillSpringState& state) noexcept {
+    if (std::isfinite(state.pillTargetLeft) && std::isfinite(state.pillTargetWidth)) {
+        state.pillCurrentLeft = state.pillTargetLeft;
+        state.pillCurrentWidth = state.pillTargetWidth;
+    }
+    state.pillVelocityLeft = 0.0;
+    state.pillVelocityWidth = 0.0;
+}
+
+/// Settled when both axes are within epsilon of their target. The 0.5 px
+/// threshold lets the renderer stop its 16 ms timer completely at rest.
+inline bool IsPillSpringSettled(
+    const PillSpringState& state,
+    double epsilon = kLiquidGlassPillSpringSettleEpsilon) noexcept {
+    if (!std::isfinite(epsilon) || epsilon <= 0.0 ||
+        !std::isfinite(state.pillCurrentLeft) || !std::isfinite(state.pillCurrentWidth) ||
+        !std::isfinite(state.pillTargetLeft) || !std::isfinite(state.pillTargetWidth) ||
+        !std::isfinite(state.pillVelocityLeft) || !std::isfinite(state.pillVelocityWidth)) {
+        return false;
+    }
+    return std::abs(state.pillTargetLeft - state.pillCurrentLeft) < epsilon &&
+           std::abs(state.pillTargetWidth - state.pillCurrentWidth) < epsilon;
+}
+
+/// Critical (or general) damped spring integration for one axis using the
+/// closed-form solution, so variable tick deltas remain stable and exact.
+inline void StepPillSpringAxis(double& current,
+                               double& velocity,
+                               double target,
+                               double deltaSeconds,
+                               double naturalFrequency = kLiquidGlassPillSpringNaturalFrequency,
+                               double dampingRatio = kLiquidGlassPillSpringDampingRatio) noexcept {
+    if (!std::isfinite(current) || !std::isfinite(velocity) ||
+        !std::isfinite(target) || !std::isfinite(deltaSeconds) ||
+        deltaSeconds <= 0.0) {
+        return;
+    }
+    const double omega = (std::isfinite(naturalFrequency) && naturalFrequency > 0.0)
+        ? naturalFrequency
+        : 36.0;
+    const double zeta = (std::isfinite(dampingRatio) && dampingRatio > 0.0)
+        ? dampingRatio
+        : 1.0;
+    const double x0 = current - target;
+    const double v0 = velocity;
+    double nextX = x0;
+    double nextV = v0;
+
+    if (std::abs(zeta - 1.0) <= 1e-6) {
+        const double decay = std::exp(-omega * deltaSeconds);
+        const double b = v0 + (omega * x0);
+        nextX = (x0 + (b * deltaSeconds)) * decay;
+        nextV = (v0 - (omega * b * deltaSeconds)) * decay;
+    } else if (zeta < 1.0) {
+        const double alpha = zeta * omega;
+        const double dampedOmega = omega * std::sqrt(1.0 - (zeta * zeta));
+        const double decay = std::exp(-alpha * deltaSeconds);
+        const double cosine = std::cos(dampedOmega * deltaSeconds);
+        const double sine = std::sin(dampedOmega * deltaSeconds);
+        const double b = (v0 + (alpha * x0)) / dampedOmega;
+        nextX = decay * ((x0 * cosine) + (b * sine));
+        nextV = decay * ((v0 * cosine) - (((alpha * v0) + ((omega * omega) * x0)) / dampedOmega * sine));
+    } else {
+        const double root = std::sqrt((zeta * zeta) - 1.0);
+        const double r1 = -zeta * omega + (omega * root);
+        const double r2 = -zeta * omega - (omega * root);
+        const double denominator = r1 - r2;
+        const double e1 = std::exp(r1 * deltaSeconds);
+        const double e2 = std::exp(r2 * deltaSeconds);
+        const double c1 = (v0 - (r2 * x0)) / denominator;
+        const double c2 = ((r1 * x0) - v0) / denominator;
+        nextX = (c1 * e1) + (c2 * e2);
+        nextV = (c1 * r1 * e1) + (c2 * r2 * e2);
+    }
+
+    if (!std::isfinite(nextX) || !std::isfinite(nextV)) {
+        current = target;
+        velocity = 0.0;
+        return;
+    }
+    current = target + nextX;
+    velocity = nextV;
+}
+
+/// Advances both pill axes by deltaMs and returns true while the spring should
+/// keep its timer running. Once both axes settle within 0.5 px the state is
+/// snapped to the target, velocities are cleared and false is returned.
+inline bool AdvancePillSpring(PillSpringState& state, double deltaMs) noexcept {
+    if (!std::isfinite(state.pillCurrentLeft) || !std::isfinite(state.pillCurrentWidth) ||
+        !std::isfinite(state.pillTargetLeft) || !std::isfinite(state.pillTargetWidth) ||
+        !std::isfinite(state.pillVelocityLeft) || !std::isfinite(state.pillVelocityWidth)) {
+        return false;
+    }
+    if (std::isfinite(deltaMs) && deltaMs > 0.0) {
+        const double deltaSeconds = std::min(deltaMs, 1000.0) / 1000.0;
+        StepPillSpringAxis(state.pillCurrentLeft, state.pillVelocityLeft, state.pillTargetLeft, deltaSeconds);
+        StepPillSpringAxis(state.pillCurrentWidth, state.pillVelocityWidth, state.pillTargetWidth, deltaSeconds);
+    }
+    if (IsPillSpringSettled(state)) {
+        SnapPillSpring(state);
+        return false;
+    }
+    return true;
+}
+
+/// Total stretch expansion (0..2 px) proportional to horizontal speed so the
+/// pill feels like a liquid drop gliding between taskbar icons.
+inline double PillVelocityStretch(double velocityLeft,
+                                  double velocityWidth = 0.0) noexcept {
+    if (!std::isfinite(velocityLeft) || !std::isfinite(velocityWidth)) {
+        return 0.0;
+    }
+    const double speed = std::hypot(velocityLeft, velocityWidth);
+    if (!(speed > 0.0)) {
+        return 0.0;
+    }
+    const double stretch = speed * kLiquidGlassPillStretchPerVelocity;
+    return std::clamp(stretch, 0.0, kLiquidGlassPillMotionExpansion);
+}
+
+/// Applies a velocity-proportional horizontal stretch (with a subtle vertical
+/// component) while keeping the capsule ends fully rounded.
+inline PillLayout StretchPillByVelocity(const PillLayout& pill,
+                                        double velocityLeft,
+                                        double velocityWidth = 0.0) noexcept {
+    PillLayout result = pill;
+    if (!IsUsablePill(pill) || !std::isfinite(pill.bottom)) {
+        return result;
+    }
+    const double stretch = PillVelocityStretch(velocityLeft, velocityWidth);
+    if (!(stretch > 0.0)) {
+        return result;
+    }
+    const double vertical = stretch * 0.25;
+    result.left = pill.left - (stretch * 0.5);
+    result.width = pill.width + stretch;
+    result.top = pill.top - (vertical * 0.5);
+    result.bottom = pill.bottom + (vertical * 0.5);
+    result.height = pill.height + vertical;
+    result.radius = result.height / 2.0;
+    return result;
+}
+
+/// Combines base vertical geometry with the spring's animated left/width and
+/// applies velocity stretch. Returns an unusable layout if inputs are invalid.
+inline PillLayout ComposePillSpringLayout(const PillLayout& geometry,
+                                          const PillSpringState& state) noexcept {
+    PillLayout pill{};
+    if (!IsUsablePill(geometry) || !std::isfinite(state.pillCurrentLeft) ||
+        !std::isfinite(state.pillCurrentWidth) || state.pillCurrentWidth <= 0.0) {
+        return pill;
+    }
+    pill = geometry;
+    pill.left = state.pillCurrentLeft;
+    pill.width = state.pillCurrentWidth;
+    pill.radius = pill.height / 2.0;
+    return StretchPillByVelocity(pill, state.pillVelocityLeft, state.pillVelocityWidth);
 }
 
 } // namespace prism::core::xaml_tap
