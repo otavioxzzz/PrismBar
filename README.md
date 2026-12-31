@@ -24,16 +24,16 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/taskbar-liquid-glass.png" alt="Barra de tarefas do Windows 11 com Liquid Glass, cápsula flutuante e pílula ativa" width="100%" />
+  <img src="docs/images/taskbar-liquid-glass.png" alt="Barra de tarefas do Windows 11 com Liquid Glass, cápsula flutuante, pílula ativa e cápsula na bandeja" width="100%" />
   <br />
-  <sub><b>Liquid Glass (Escuro) em execução</b> — cápsula flutuante dinâmica, pílula ativa com física de mola e ícones da bandeja.</sub>
+  <sub><b>Liquid Glass (Escuro) em execução</b> — cápsula flutuante dinâmica, pílula ativa com física de mola e cápsula na bandeja/relógio.</sub>
 </p>
 
 ## Destaques e Modos Visuais
 
 - **Liquid Glass (Claro e Escuro):** cápsula flutuante dinâmica ao redor dos ícones com `RadiusX = RadiusY = Height / 2`, borda externa orgânica vertical de `1.25 px`, lente convexa interna, reflexo especular que acompanha o ponteiro e **bisel duplo 3D** (borda externa + bisel interno sutil de `0.6 px` com stroke diagonal invertido e fundo vertical).
 - **Pílula ativa com física de mola:** o destaque do aplicativo ativo é uma pílula de cristal interna que desliza entre os ícones com mola amortecida com estado (`ζ = 1.0`, `ω = 23 rad/s`, ~400 ms em ticks de ~16 ms a ~60 FPS), stretch elástico de até `6 px` proporcional à velocidade, medição de alvo separada do tick, redirecionamento contínuo e parada em `0,5 px`.
-- **Acabamento do Liquid Glass:** cápsula secundária na bandeja/relógio (`Height = ParentHeight - 4`), sombra suave via `DropShadow` (fallback `ThemeShadow`), neutralização profunda dos fundos quadrados nativos de `TaskListButton`/`ExperienceToggleButton` mantendo ícones e `RunningIndicator` visíveis, e slider de **Intensidade do Brilho Especular** (`0–100%`).
+- **Acabamento do Liquid Glass:** cápsula secundária na bandeja/relógio (`Height = ParentHeight - 4`), detectada também no ramo paralelo `SystemTrayFrame` do Windows 11 24H2 (ícones, chevron e relógio), sombra suave via `DropShadow` (fallback `ThemeShadow`), neutralização profunda dos fundos quadrados nativos de `TaskListButton`/`ExperienceToggleButton` mantendo ícones e `RunningIndicator` visíveis, e slider de **Intensidade do Brilho Especular** (`0–100%`).
 - **Modos clássicos:** `Clear`, `Blur` (Fosco Colorido Progressivo), `Acrylic` (Vidro Cristalino) e `Default`, com cor da tinta, paleta rápida e opacidade ajustáveis na interface.
 - **Aplicativo único e seguro:** um só `PrismBar.exe` WinUI 3 residente na bandeja, motor nativo C++20 em processo via C ABI, IPC tipado em memória e restauração garantida da taskbar.
 
@@ -55,7 +55,7 @@
 - **Bisel interno:** `0.6 px` em `BackgroundStroke` com recuo de `1.8 px` (`Width/Height - 3.6`), stroke diagonal invertido `#38000000 → #85FFFFFF` e fill vertical `#2AFFFFFF → #18000000`.
 - **Pílula ativa:** fundo `#42FFFFFF` (claro) / `#2EFFFFFF` (escuro), borda em gradiente `#B8FFFFFF`/`#38FFFFFF`/`#75FFFFFF` de `1.15 px`, brilho interno superior `#30FFFFFF` e raio `Height / 2`; identificada pelo estado visual `RunningIndicatorStates` `ActiveRunningIndicator` (fallback `CommonStates` `Active*`).
 - **Mola da pílula:** `PillSpringState` (`pillCurrentLeft`/`pillCurrentWidth`/`pillVelocityLeft`/`pillVelocityWidth` separados de `pillTargetLeft`/`pillTargetWidth`), `ζ = 1.0`, `ω = 23 rad/s`, ~400 ms em ticks de ~16 ms (~60 FPS) na janela de controle top-level oculta com `SetTimer`/`KillTimer` RAII (`SetTimer` pedido a 8 ms; o Windows arredonda `WM_TIMER` para ~15,6 ms no Explorer; integração pelo delta real medido por QPC), stretch horizontal elástico de até `6 px` proporcional à velocidade, redirecionamento suave a partir de posição/velocidade intermediárias, limite de passo de `50 ms` e parada automática quando `|target − current| < 0,5 px` nos dois eixos.
-- **Cápsula da bandeja/relógio:** `Height = ParentHeight - 4`, `Radius = Height / 2`, mesmo material/borda/lente, controlada por `liquidGlass.trayCapsule`.
+- **Cápsula da bandeja/relógio:** `Height = ParentHeight - 4`, `Radius = Height / 2`, mesmo material/borda/lente, controlada por `liquidGlass.trayCapsule`. A descoberta parte da raiz visual da taskbar (`FindMainTaskbarRoot`) para alcançar o ramo paralelo `SystemTrayFrame` do Windows 11 24H2, mede `ChevronIconView`, `OmniButton` (rede/som/vídeo) e relógio com `TransformToVisual`, ignora `ShowDesktop` e aplica padding horizontal de `10 px` por lado.
 - **Neutralização dos fundos nativos:** placas `Border`/`Rectangle`/`Grid` de `TaskListButton` e `ExperienceToggleButton` recebem `Opacity = 0`, `BorderThickness = 0` e `FocusVisualPrimaryThickness`/`FocusVisualSecondaryThickness = 0` (com snapshot e restauração dos valores locais), mantendo ícones/`IconSourceElement`/`ContentPresenter`/`TextBlock`/`RunningIndicator` visíveis (`Opacity = 1.0`) e hover translúcido injetado em `PointerEntered`/`PointerExited`.
 - **Base DWM:** `ACCENT_ENABLE_TRANSPARENTGRADIENT` com flags de host-backdrop (`19`) em Windows 11 22H2+ (build 22621+) para deixar a base transparente sob a cápsula; sem a ponte XAML, o modo usa o fallback DWM `ACCENT_ENABLE_ACRYLICBLURBEHIND`.
 
@@ -238,8 +238,8 @@ Ao reiniciar o `explorer.exe`, o App recebe `TaskbarCreated` e reaplica o modo a
 ```powershell
 # Build completo: Core nativo + testes + publish do App + empacotamento
 pwsh installer/build.ps1 -Configuration Release
-pwsh installer/package.ps1 -Version 0.1.0
-pwsh installer/package-setup.ps1 -Version 0.1.0
+pwsh installer/package.ps1 -Version 0.1.1
+pwsh installer/package-setup.ps1 -Version 0.1.1
 
 # Testes individuais
 ctest --preset windows-x64-release                 # 61 testes Catch2
@@ -247,7 +247,7 @@ dotnet test tests/PrismBar.Contracts.Tests/PrismBar.Contracts.Tests.csproj -c Re
 dotnet build src/PrismBar.App/PrismBar.App.csproj -c Release -p:Platform=x64
 ```
 
-Saídas em `artifacts/`: `PrismBar-0.1.0-win-x64.zip` e `PrismBar-0.1.0-win-x64-Setup.exe`, cada um com seu arquivo `.sha256` ao lado. O workflow [`release.yml`](.github/workflows/release.yml) executa o pipeline inteiro ao receber uma tag `v*` e publica a GitHub Release. Para o build nativo isolado:
+Saídas em `artifacts/`: `PrismBar-0.1.1-win-x64.zip` e `PrismBar-0.1.1-win-x64-Setup.exe`, cada um com seu arquivo `.sha256` ao lado. O workflow [`release.yml`](.github/workflows/release.yml) executa o pipeline inteiro ao receber uma tag `v*` e publica a GitHub Release. Para o build nativo isolado:
 
 ```powershell
 cmake --preset windows-x64-release

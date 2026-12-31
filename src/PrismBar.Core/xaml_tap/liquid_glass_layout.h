@@ -8,7 +8,7 @@ namespace prism::core::xaml_tap {
 inline constexpr double kLiquidGlassAnimationDurationMs = 220.0;
 inline constexpr double kLiquidGlassCapsuleVerticalMargin = 2.0;
 inline constexpr double kLiquidGlassCapsuleHorizontalPadding = 12.0;
-inline constexpr double kLiquidGlassTrayHorizontalPadding = 8.0;
+inline constexpr double kLiquidGlassTrayHorizontalPadding = 10.0;
 inline constexpr double kLiquidGlassInnerBevelInset = 1.8;
 inline constexpr double kLiquidGlassPillInset = 3.0;
 inline constexpr double kLiquidGlassPillHighlightInset = 1.15;
@@ -206,7 +206,7 @@ inline PillLayout ComputePillHighlightLayout(const PillLayout& pill,
 
 /// Secondary floating capsule wrapping the system tray / clock. It shares the
 /// outer capsule's 2 px vertical margin, so Height = ParentHeight - 4 and
-/// Radius = Height / 2, with a slightly tighter 8 px horizontal padding.
+/// Radius = Height / 2, with a slightly tighter 10 px horizontal padding.
 inline CapsuleLayout ComputeTrayCapsuleLayout(double parentWidth,
                                               double parentHeight,
                                               double trayLeft,

@@ -513,14 +513,24 @@ TEST_CASE("Capsule layout clamps inside the parent and rejects invalid input") {
 
 TEST_CASE("Liquid Glass tray capsule hugs the tray with height minus 4 and half-height radius") {
     const CapsuleLayout tray = ComputeTrayCapsuleLayout(1920.0, 48.0, 1650.0, 1890.0);
-    REQUIRE(std::abs(tray.width - 256.0) <= 1e-9);
+    REQUIRE(std::abs(tray.width - 260.0) <= 1e-9);
     REQUIRE(std::abs(tray.height - 44.0) <= 1e-9);
     REQUIRE(std::abs(tray.radius - 22.0) <= 1e-9);
     REQUIRE(std::abs(tray.top - 2.0) <= 1e-9);
     REQUIRE(std::abs(tray.bottom - 2.0) <= 1e-9);
-    REQUIRE(std::abs(tray.left - 1642.0) <= 1e-9);
+    REQUIRE(std::abs(tray.left - 1640.0) <= 1e-9);
     REQUIRE(tray.radius == tray.height / 2.0);
-    REQUIRE(std::abs(tray.width - ((1890.0 - 1650.0) + 16.0)) <= 1e-9);
+    REQUIRE(std::abs(tray.width - ((1890.0 - 1650.0) + 20.0)) <= 1e-9);
+
+    // Windows 11 24H2 build 26100 measured envelope: Chevron (1738..1770),
+    // Control Center (1770..1830) and Clock (1830..1908) on a 1920 px taskbar.
+    // 10 px padding yields a floating capsule with a 2 px gap to the right edge.
+    const CapsuleLayout realTray = ComputeTrayCapsuleLayout(1920.0, 48.0, 1738.0, 1908.0);
+    REQUIRE(std::abs(realTray.width - 190.0) <= 1e-9);
+    REQUIRE(std::abs(realTray.left - 1728.0) <= 1e-9);
+    REQUIRE(std::abs(realTray.height - 44.0) <= 1e-9);
+    REQUIRE(realTray.radius == realTray.height / 2.0);
+    REQUIRE(realTray.left + realTray.width <= 1920.0 + 1e-9);
 
     const CapsuleLayout clamped = ComputeTrayCapsuleLayout(1920.0, 48.0, 1900.0, 1940.0);
     REQUIRE(clamped.left >= 0.0);
@@ -732,7 +742,7 @@ TEST_CASE("Liquid Glass ignores intermediate shell windows for foreground rechec
 TEST_CASE("Liquid Glass renderer spacing and pointer constants match the optical recipe") {
     REQUIRE(kLiquidGlassCapsuleVerticalMargin == 2.0);
     REQUIRE(kLiquidGlassCapsuleHorizontalPadding == 12.0);
-    REQUIRE(kLiquidGlassTrayHorizontalPadding == 8.0);
+    REQUIRE(kLiquidGlassTrayHorizontalPadding == 10.0);
     REQUIRE(kLiquidGlassInnerBevelInset == 1.8);
     REQUIRE(kLiquidGlassPillInset == 3.0);
     REQUIRE(kLiquidGlassPillHighlightInset == 1.15);
@@ -764,7 +774,33 @@ TEST_CASE("Taskbar class rules classify center buttons and system tray markers")
 
     REQUIRE(IsTaskbarTrayMarkerClass(L"Taskbar.SystemTrayIcon"));
     REQUIRE(IsTaskbarTrayMarkerClass(L"Taskbar.ClockButton"));
+    REQUIRE(IsTaskbarTrayMarkerClass(L"SystemTray.SystemTrayFrame"));
+    REQUIRE(IsTaskbarTrayMarkerClass(L"SystemTray.OmniButton"));
+    REQUIRE(IsTaskbarTrayMarkerClass(L"SystemTray.ChevronIconView"));
+    REQUIRE(IsTaskbarTrayMarkerClass(L"SystemTray.IconView"));
+    REQUIRE(IsTaskbarTrayMarkerClass(L"SystemTray.NotificationAreaIcons"));
+    REQUIRE(IsTaskbarTrayMarkerClass(L"Taskbar.NotificationArea"));
+    REQUIRE(IsTaskbarTrayMarkerClass(L"Taskbar.Chevron"));
     REQUIRE_FALSE(IsTaskbarTrayMarkerClass(L"Taskbar.TaskListButton"));
+    REQUIRE_FALSE(IsTaskbarTrayMarkerClass(L"Taskbar.SystemTrayThumbnail"));
+    REQUIRE_FALSE(IsTaskbarTrayMarkerClass(L"SystemTray.SystemTrayFlyout"));
+    REQUIRE_FALSE(IsTaskbarTrayMarkerClass(L""));
+
+    REQUIRE(IsTaskbarShowDesktopElement(L"ShowDesktopStack"));
+    REQUIRE(IsTaskbarShowDesktopElement(L"Taskbar.ShowDesktopButton"));
+    REQUIRE_FALSE(IsTaskbarShowDesktopElement(L"SystemTray.SystemTrayFrame"));
+    REQUIRE_FALSE(IsTaskbarShowDesktopElement(L""));
+
+    REQUIRE(IsTaskbarTrayInteractiveClass(L"Taskbar.ClockButton"));
+    REQUIRE(IsTaskbarTrayInteractiveClass(L"Taskbar.SystemTrayIcon"));
+    REQUIRE(IsTaskbarTrayInteractiveClass(L"SystemTray.OmniButton"));
+    REQUIRE(IsTaskbarTrayInteractiveClass(L"SystemTray.IconView"));
+    REQUIRE(IsTaskbarTrayInteractiveClass(L"SystemTray.ChevronIconView"));
+    REQUIRE_FALSE(IsTaskbarTrayInteractiveClass(L"SystemTray.SystemTrayFrame"));
+    REQUIRE_FALSE(IsTaskbarTrayInteractiveClass(L"SystemTray.Stack"));
+    REQUIRE_FALSE(IsTaskbarTrayInteractiveClass(L"SystemTray.TextIconContent"));
+    REQUIRE_FALSE(IsTaskbarTrayInteractiveClass(L"SystemTray.NotificationAreaIcons"));
+    REQUIRE_FALSE(IsTaskbarTrayInteractiveClass(L"Taskbar.TaskListButton"));
 
     REQUIRE(IsTaskbarButtonClass(L"Taskbar.TaskListButton"));
     REQUIRE(IsTaskbarButtonClass(L"Taskbar.ClockButton"));

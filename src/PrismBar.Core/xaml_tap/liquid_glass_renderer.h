@@ -96,12 +96,17 @@ public:
                      bool trayCapsule) noexcept;
 
     /// Measures visible taskbar buttons inside the main TaskbarFrame, locates
-    /// the focused TaskListButton (CommonStates Active* visual state), locates
-    /// the tray/clock markers, cleans native artifacts and updates or animates
-    /// the floating capsule, tray capsule, pointer reflection and glass pill.
-    /// Returns false when no buttons could be measured (the caller keeps the
-    /// previous/original geometry). targetPill is zero/invalid when no active
-    /// button was found (fail-closed: the bevels stay intact).
+    /// the focused TaskListButton (CommonStates Active* visual state), searches
+    /// the whole taskbar root (including the parallel SystemTray branch on
+    /// Windows 11 24H2) for visible tray/clock anchors, cleans native artifacts
+    /// and updates or animates the floating capsule, tray capsule, pointer
+    /// reflection and glass pill. Returns false when no buttons could be
+    /// measured (the caller keeps the previous/original geometry). targetPill
+    /// is zero/invalid when no active button was found (fail-closed: the bevels
+    /// stay intact). targetTray is the computed tray capsule (zero when
+    /// disabled/unavailable); trayMeasured reports whether tray markers were
+    /// found and trayMinLeft/trayMaxRight expose their horizontal envelope in
+    /// overlay-parent coordinates for diagnostics.
     bool refresh_layout(HWND controlWindow,
                         bool animate,
                         CapsuleLayout& targetLayout,
@@ -109,7 +114,11 @@ public:
                         bool& hasActivePill,
                         std::size_t& visibleButtons,
                         double& minLeft,
-                        double& maxRight) noexcept;
+                        double& maxRight,
+                        CapsuleLayout& targetTray,
+                        bool& trayMeasured,
+                        double& trayMinLeft,
+                        double& trayMaxRight) noexcept;
 
     /// Advances capsule/pill/tray spring animation, pointer reflection smoothing
     /// and hover highlight fade. Returns true while any animation is running.
@@ -175,10 +184,16 @@ private:
                                        std::size_t& count,
                                        bool& activeFound,
                                        double& activeLeft,
-                                       double& activeRight,
-                                       bool& trayFound,
-                                       double& trayLeft,
-                                       double& trayRight) noexcept;
+                                       double& activeRight) noexcept;
+
+    /// Searches the taskbar root for visible tray/clock anchors (including the
+    /// parallel SystemTray branch on Windows 11 24H2) and returns their
+    /// horizontal envelope measured relative to the overlay parent element.
+    [[nodiscard]] bool measure_tray_markers(
+        winrt::Windows::UI::Xaml::DependencyObject const& taskbarRoot,
+        winrt::Windows::UI::Xaml::FrameworkElement const& coordinateReference,
+        double& trayLeft,
+        double& trayRight) noexcept;
 
     /// Injected element management (lens, pointer highlight, tray capsule, pill,
     /// pill glow and hover highlight) anchored after the tracked background shapes.

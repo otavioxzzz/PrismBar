@@ -289,6 +289,51 @@ double monotonic_milliseconds() noexcept {
     return static_cast<double>(GetTickCount64());
 }
 
+bool has_visible_leaf_content_recursive(wux::DependencyObject const& node,
+                                        int depth,
+                                        std::size_t& visited) noexcept {
+    try {
+        constexpr int kMaxContentDepth = 16;
+        constexpr std::size_t kMaxContentNodes = 128;
+        if (!node || depth > kMaxContentDepth || visited >= kMaxContentNodes) {
+            return false;
+        }
+        ++visited;
+        const auto element = node.try_as<wux::FrameworkElement>();
+        if (element && element.Visibility() != wux::Visibility::Visible) {
+            return false;
+        }
+        const std::uint32_t childCount = wuxm::VisualTreeHelper::GetChildrenCount(node);
+        if (childCount == 0) {
+            if (!element) {
+                return false;
+            }
+            return element.ActualWidth() > 0.0 && element.ActualHeight() > 0.0;
+        }
+        for (std::uint32_t index = 0; index < childCount; ++index) {
+            const wux::DependencyObject child = wuxm::VisualTreeHelper::GetChild(node, index);
+            if (has_visible_leaf_content_recursive(child, depth + 1, visited)) {
+                return true;
+            }
+        }
+    } catch (...) {
+    }
+    return false;
+}
+
+/// True when the element renders at least one visible leaf with a positive
+/// size. Empty tray placeholders (for example the 12 px Show Desktop sliver on
+/// Windows 11 24H2 whose text glyphs are 0 px wide) fail this check and are
+/// excluded from the measured tray envelope.
+bool has_visible_leaf_content(wux::FrameworkElement const& element) noexcept {
+    std::size_t visited = 0;
+    try {
+        return has_visible_leaf_content_recursive(element, 0, visited);
+    } catch (...) {
+        return false;
+    }
+}
+
 } // namespace
 
 LiquidGlassRenderer::~LiquidGlassRenderer() {
@@ -354,6 +399,9 @@ void LiquidGlassRenderer::apply_shape(wuxs::Shape const& shape,
         update_overlay_styles();
         if (hasLayout_) {
             apply_entry_layout(entry, currentLayout_);
+            // Toggling the tray capsule off must hide it immediately instead
+            // of waiting for the next layout refresh.
+            apply_tray_layout(currentTray_);
         }
     } catch (...) {
         // Never let WinRT/XAML exceptions cross into Explorer.
@@ -367,12 +415,20 @@ bool LiquidGlassRenderer::refresh_layout(HWND controlWindow,
                                          bool& hasActivePill,
                                          std::size_t& visibleButtons,
                                          double& minLeft,
-                                         double& maxRight) noexcept {
+                                         double& maxRight,
+                                         CapsuleLayout& targetTray,
+                                         bool& trayMeasured,
+                                         double& trayMinLeft,
+                                         double& trayMaxRight) noexcept {
     visibleButtons = 0;
     minLeft = 0.0;
     maxRight = 0.0;
     targetPill = PillLayout{};
+    targetTray = CapsuleLayout{};
     hasActivePill = false;
+    trayMeasured = false;
+    trayMinLeft = 0.0;
+    trayMaxRight = 0.0;
     try {
         if (shapes_.empty()) {
             return false;
@@ -417,19 +473,13 @@ bool LiquidGlassRenderer::refresh_layout(HWND controlWindow,
         bool activeFound = false;
         double activeLeft = 0.0;
         double activeRight = 0.0;
-        bool trayFound = false;
-        double trayLeft = 0.0;
-        double trayRight = 0.0;
         if (!measure_buttons(taskbarFrame,
                              contentLeft,
                              contentRight,
                              buttons,
                              activeFound,
                              activeLeft,
-                             activeRight,
-                             trayFound,
-                             trayLeft,
-                             trayRight)) {
+                             activeRight)) {
             return false;
         }
 
@@ -438,6 +488,32 @@ bool LiquidGlassRenderer::refresh_layout(HWND controlWindow,
         if (layout.width <= 0.0 || layout.height <= 0.0) {
             return false;
         }
+
+        // The tray/clock lives in a parallel branch under the taskbar root on
+        // Windows 11 24H2, so it is measured relative to the panel that actually
+        // hosts the injected overlays (the BackgroundFill/BackgroundStroke
+        // parent) instead of the central TaskbarFrame.
+        wux::FrameworkElement trayReference{nullptr};
+        if (const wux::DependencyObject referenceParent = wuxm::VisualTreeHelper::GetParent(reference)) {
+            trayReference = referenceParent.try_as<wux::FrameworkElement>();
+        }
+        if (!trayReference) {
+            trayReference = taskbarFrame;
+        }
+        wux::DependencyObject taskbarRoot = FindMainTaskbarRoot(taskbarFrame);
+        if (!taskbarRoot) {
+            taskbarRoot = taskbarFrame;
+        }
+        double trayLeft = 0.0;
+        double trayRight = 0.0;
+        const bool trayFound =
+            measure_tray_markers(taskbarRoot, trayReference, trayLeft, trayRight);
+        const double trayReferenceWidth = trayReference.ActualWidth();
+        const double trayReferenceHeight = trayReference.ActualHeight();
+        const double trayParentWidth =
+            IsUsableDimension(trayReferenceWidth) ? trayReferenceWidth : parentWidth;
+        const double trayParentHeight =
+            IsUsableDimension(trayReferenceHeight) ? trayReferenceHeight : parentHeight;
 
         const bool overlaysReady = ensure_overlays(reference);
         PillLayout pill{};
@@ -453,15 +529,19 @@ bool LiquidGlassRenderer::refresh_layout(HWND controlWindow,
                                    std::isfinite(trayLeft) && std::isfinite(trayRight) &&
                                    trayRight > trayLeft;
         if (trayAvailable) {
-            tray = ComputeTrayCapsuleLayout(parentWidth, parentHeight, trayLeft, trayRight);
+            tray = ComputeTrayCapsuleLayout(trayParentWidth, trayParentHeight, trayLeft, trayRight);
         }
 
         targetLayout = layout;
         targetPill = pill;
+        targetTray = tray;
         hasActivePill = IsUsablePill(pill);
         visibleButtons = buttons;
         minLeft = contentLeft;
         maxRight = contentRight;
+        trayMeasured = trayFound;
+        trayMinLeft = trayFound ? trayLeft : 0.0;
+        trayMaxRight = trayFound ? trayRight : 0.0;
 
         const bool previousPillVisible = pillVisible_;
         const bool pillValid = IsUsablePill(pill);
@@ -1906,14 +1986,8 @@ bool LiquidGlassRenderer::measure_buttons(wux::FrameworkElement const& taskbarFr
                                           std::size_t& count,
                                           bool& activeFound,
                                           double& activeLeft,
-                                          double& activeRight,
-                                          bool& trayFound,
-                                          double& trayLeft,
-                                          double& trayRight) noexcept {
+                                          double& activeRight) noexcept {
     try {
-        trayFound = false;
-        trayLeft = 0.0;
-        trayRight = 0.0;
         if (!taskbarFrame) {
             return false;
         }
@@ -1944,7 +2018,6 @@ bool LiquidGlassRenderer::measure_buttons(wux::FrameworkElement const& taskbarFr
         std::size_t visited = 0;
         constexpr std::size_t kMaxVisitedNodes = 4096;
         constexpr int kMaxDepth = 64;
-        constexpr double kTrayBoundaryTolerance = 0.5;
 
         auto measure_bounds = [&](wux::FrameworkElement const& element, wf::Rect& bounds) noexcept -> bool {
             try {
@@ -1982,23 +2055,6 @@ bool LiquidGlassRenderer::measure_buttons(wux::FrameworkElement const& taskbarFr
                     const std::wstring_view nameValue(elementName.c_str(), elementName.size());
                     const bool trayMarker =
                         IsTaskbarTrayMarkerClass(name) || IsTaskbarTrayMarkerClass(nameValue);
-                    if (trayMarker) {
-                        wf::Rect trayBounds{};
-                        if (measure_bounds(element, trayBounds)) {
-                            const double left = static_cast<double>(trayBounds.X);
-                            const double right = left + static_cast<double>(trayBounds.Width);
-                            if (IsWithinTaskbarFrame(left, right, frameWidth)) {
-                                if (!trayFound) {
-                                    trayLeft = left;
-                                    trayRight = right;
-                                    trayFound = true;
-                                } else {
-                                    trayLeft = std::min(trayLeft, left);
-                                    trayRight = std::max(trayRight, right);
-                                }
-                            }
-                        }
-                    }
                     if (buttonIndex >= 0) {
                         ButtonCandidate& candidate =
                             candidates[static_cast<std::size_t>(buttonIndex)];
@@ -2066,9 +2122,6 @@ bool LiquidGlassRenderer::measure_buttons(wux::FrameworkElement const& taskbarFr
         double commonActiveMinimum = 0.0;
         double commonActiveMaximum = 0.0;
         for (const ButtonCandidate& candidate : candidates) {
-            if (trayFound && candidate.right > (trayLeft + kTrayBoundaryTolerance)) {
-                continue;
-            }
             if (!found) {
                 minimum = candidate.left;
                 maximum = candidate.right;
@@ -2115,6 +2168,166 @@ bool LiquidGlassRenderer::measure_buttons(wux::FrameworkElement const& taskbarFr
     }
 }
 
+bool LiquidGlassRenderer::measure_tray_markers(
+    wux::DependencyObject const& taskbarRoot,
+    wux::FrameworkElement const& coordinateReference,
+    double& trayLeft,
+    double& trayRight) noexcept {
+    trayLeft = 0.0;
+    trayRight = 0.0;
+    try {
+        if (!taskbarRoot || !coordinateReference) {
+            return false;
+        }
+        const double referenceWidth = coordinateReference.ActualWidth();
+        if (!IsUsableDimension(referenceWidth)) {
+            return false;
+        }
+
+        struct PendingNode {
+            wux::DependencyObject node{nullptr};
+            int depth{0};
+        };
+
+        auto measure_bounds = [&](wux::FrameworkElement const& element, wf::Rect& bounds) noexcept -> bool {
+            try {
+                const double width = element.ActualWidth();
+                const double height = element.ActualHeight();
+                if (!(width > 0.0) || !(height > 0.0)) {
+                    return false;
+                }
+                const wuxm::GeneralTransform transform =
+                    element.TransformToVisual(coordinateReference);
+                bounds = transform.TransformBounds(wf::Rect{
+                    0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height)});
+                return std::isfinite(bounds.X) && std::isfinite(bounds.Width) &&
+                       bounds.Width > 0.0f;
+            } catch (...) {
+                return false;
+            }
+        };
+
+        bool preciseFound = false;
+        double preciseLeft = 0.0;
+        double preciseRight = 0.0;
+        bool fallbackFound = false;
+        double fallbackLeft = 0.0;
+        double fallbackRight = 0.0;
+        auto accumulate = [](bool& found,
+                             double& left,
+                             double& right,
+                             double candidateLeft,
+                             double candidateRight) noexcept {
+            if (!found) {
+                left = candidateLeft;
+                right = candidateRight;
+                found = true;
+            } else {
+                left = std::min(left, candidateLeft);
+                right = std::max(right, candidateRight);
+            }
+        };
+
+        std::vector<PendingNode> stack;
+        stack.push_back(PendingNode{taskbarRoot, 0});
+        std::size_t visited = 0;
+        constexpr std::size_t kMaxVisitedNodes = 4096;
+        constexpr int kMaxDepth = 64;
+        while (!stack.empty() && visited < kMaxVisitedNodes) {
+            const PendingNode current = stack.back();
+            stack.pop_back();
+            ++visited;
+            if (!current.node) {
+                continue;
+            }
+            try {
+                const winrt::hstring classHandle = winrt::get_class_name(current.node);
+                const std::wstring_view classView(classHandle.c_str(), classHandle.size());
+                if (IsExcludedTaskbarHostClass(classView)) {
+                    continue;
+                }
+                const auto element = current.node.try_as<wux::FrameworkElement>();
+                if (element) {
+                    if (element.Visibility() != wux::Visibility::Visible) {
+                        continue;
+                    }
+                    const winrt::hstring elementName = element.Name();
+                    const std::wstring_view nameView(elementName.c_str(), elementName.size());
+                    // Show Desktop is the thin sliver at the very right edge and
+                    // is not part of the tray/clock capsule. Skip its whole
+                    // subtree so generic icon views inside it cannot widen the
+                    // measured envelope to the taskbar edge.
+                    if (IsTaskbarShowDesktopElement(classView) ||
+                        IsTaskbarShowDesktopElement(nameView)) {
+                        continue;
+                    }
+                    const bool markerClass = IsTaskbarTrayMarkerClass(classView);
+                    const bool markerName = IsTaskbarTrayMarkerClass(nameView);
+                    if (markerClass || markerName) {
+                        wf::Rect bounds{};
+                        if (measure_bounds(element, bounds)) {
+                            const double left = static_cast<double>(bounds.X);
+                            const double right = left + static_cast<double>(bounds.Width);
+                            if (IsWithinTaskbarFrame(left, right, referenceWidth)) {
+                                accumulate(fallbackFound,
+                                           fallbackLeft,
+                                           fallbackRight,
+                                           left,
+                                           right);
+                                const bool interactive = IsTaskbarTrayInteractiveClass(classView) ||
+                                    EndsWithIgnoreCase(nameView, L"Button") ||
+                                    ContainsIgnoreCase(nameView, L"Chevron") ||
+                                    ContainsIgnoreCase(nameView, L"ClockButton") ||
+                                    EqualsIgnoreCase(nameView, L"SystemTrayIcon");
+                                const bool buttonLike =
+                                    EndsWithIgnoreCase(classView, L"Button") ||
+                                    EndsWithIgnoreCase(nameView, L"Button");
+                                if (interactive && (buttonLike || has_visible_leaf_content(element))) {
+                                    accumulate(preciseFound,
+                                               preciseLeft,
+                                               preciseRight,
+                                               left,
+                                               right);
+                                }
+                            }
+                        }
+                    }
+                }
+                if (current.depth >= kMaxDepth) {
+                    continue;
+                }
+                const std::uint32_t childCount =
+                    wuxm::VisualTreeHelper::GetChildrenCount(current.node);
+                for (std::uint32_t index = 0; index < childCount; ++index) {
+                    const wux::DependencyObject child =
+                        wuxm::VisualTreeHelper::GetChild(current.node, index);
+                    if (child != nullptr) {
+                        stack.push_back(PendingNode{child, current.depth + 1});
+                    }
+                }
+            } catch (...) {
+                // Skip nodes that cannot be inspected and keep scanning siblings.
+            }
+        }
+
+        if (preciseFound) {
+            trayLeft = preciseLeft;
+            trayRight = preciseRight;
+            return true;
+        }
+        if (fallbackFound) {
+            trayLeft = fallbackLeft;
+            trayRight = fallbackRight;
+            return true;
+        }
+        return false;
+    } catch (...) {
+        trayLeft = 0.0;
+        trayRight = 0.0;
+        return false;
+    }
+}
+
 bool LiquidGlassRenderer::start_timer(HWND window) noexcept {
     if (window == nullptr) {
         return false;
@@ -2152,7 +2365,7 @@ void LiquidGlassRenderer::write_log(const wchar_t* format, ...) noexcept {
     if (logSink_ == nullptr || format == nullptr) {
         return;
     }
-    wchar_t message[256]{};
+    wchar_t message[512]{};
     va_list arguments;
     va_start(arguments, format);
     const int length = _vsnwprintf_s(message, _countof(message), _TRUNCATE, format, arguments);

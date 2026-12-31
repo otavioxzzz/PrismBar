@@ -78,10 +78,42 @@ inline bool IsIgnoredForegroundWindowClass(std::wstring_view className) noexcept
 }
 
 /// System tray / clock elements mark the right-hand boundary of the central
-/// taskbar buttons that the Liquid Glass capsule must wrap.
+/// taskbar buttons that the Liquid Glass capsule must wrap. Windows 11 24H2
+/// exposes them through the SystemTray.* namespace (SystemTrayFrame, OmniButton,
+/// IconView, ChevronIconView, NotificationAreaIcons), alongside the legacy
+/// ClockButton / Chevron names. Popups, flyouts, menus and thumbnails can also
+/// host SystemTray-like classes and are rejected fail-closed.
 inline bool IsTaskbarTrayMarkerClass(std::wstring_view className) noexcept {
+    if (className.empty() || IsExcludedTaskbarHostClass(className)) {
+        return false;
+    }
     return ContainsIgnoreCase(className, L"SystemTray") ||
-           ContainsIgnoreCase(className, L"ClockButton");
+           ContainsIgnoreCase(className, L"ClockButton") ||
+           ContainsIgnoreCase(className, L"Chevron") ||
+           ContainsIgnoreCase(className, L"SystemTrayIcon") ||
+           ContainsIgnoreCase(className, L"NotificationArea");
+}
+
+/// Tray elements that directly contribute to the tray/clock horizontal
+/// envelope: interactive tray buttons and icon views. Namespace-only matches
+/// such as SystemTray.SystemTrayFrame, SystemTray.Stack, TextIconContent or
+/// NotificationAreaIcons are layout containers and are used only as a fallback
+/// when no interactive anchor is found.
+inline bool IsTaskbarTrayInteractiveClass(std::wstring_view className) noexcept {
+    if (!IsTaskbarTrayMarkerClass(className)) {
+        return false;
+    }
+    return EndsWithIgnoreCase(className, L"Button") ||
+           ContainsIgnoreCase(className, L"IconView") ||
+           ContainsIgnoreCase(className, L"Chevron") ||
+           EndsWithIgnoreCase(className, L"SystemTrayIcon");
+}
+
+/// Show Desktop is the thin sliver at the very right edge of the taskbar and
+/// is not part of the tray/clock capsule envelope. Matches runtime class names
+/// and element names so the whole subtree can be skipped fail-closed.
+inline bool IsTaskbarShowDesktopElement(std::wstring_view classNameOrName) noexcept {
+    return ContainsIgnoreCase(classNameOrName, L"ShowDesktop");
 }
 
 /// Buttons that belong to the taskbar itself (app buttons and the central

@@ -39,26 +39,26 @@ pwsh installer/build.ps1 -SkipTests       # build sem testes
 ## Empacotar
 
 ```powershell
-pwsh installer/package.ps1 -Version 0.1.0
+pwsh installer/package.ps1 -Version 0.1.1
 ```
 
 Saídas em `artifacts/`:
 
-- `PrismBar-0.1.0-win-x64.zip`
-- `PrismBar-0.1.0-win-x64.zip.sha256`
+- `PrismBar-0.1.1-win-x64.zip`
+- `PrismBar-0.1.1-win-x64.zip.sha256`
 
 O script falha se `PrismBar.exe`, `PrismBar.pri`, `PrismBar.Core.dll`, `PrismBar.XamlTap.dll` ou `Assets\PrismBar.ico` não estiverem presentes no diretório de publish. O `LICENSE` (GPL-3.0) é incluído na raiz do ZIP e copiado como `LICENSE.txt` pelo instalador.
 
 ## Gerar o instalador Windows 11
 
 ```powershell
-pwsh installer/package-setup.ps1 -Version 0.1.0
+pwsh installer/package-setup.ps1 -Version 0.1.1
 ```
 
 Saídas em `artifacts/`:
 
-- `PrismBar-0.1.0-win-x64-Setup.exe`
-- `PrismBar-0.1.0-win-x64-Setup.exe.sha256`
+- `PrismBar-0.1.1-win-x64-Setup.exe`
+- `PrismBar-0.1.1-win-x64-Setup.exe.sha256`
 
 O instalador (`PrismBar.iss`) é compilado com Inno Setup e usa:
 
@@ -71,7 +71,7 @@ O comando `package-setup.ps1` aceita `-PublishDirectory`, `-Runtime win-x64` e `
 
 ## Release automática
 
-O workflow `.github/workflows/release.yml` é acionado pelo push de tags `v*` (por exemplo, `v0.1.0`), executa `build.ps1 -Configuration Release`, gera o ZIP portátil e o instalador com seus `.sha256`, e publica a GitHub Release com notas em português e todos os arquivos anexados.
+O workflow `.github/workflows/release.yml` é acionado pelo push de tags `v*` (por exemplo, `v0.1.1`), executa `build.ps1 -Configuration Release`, gera o ZIP portátil e o instalador com seus `.sha256`, e publica a GitHub Release com notas em português e todos os arquivos anexados.
 
 ## Executar o pacote portátil
 

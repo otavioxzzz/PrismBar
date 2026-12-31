@@ -2,11 +2,11 @@
 ; Interface em pt-BR com tema escuro nativo sempre ativo (WizardStyle=modern dark).
 
 #ifndef MyAppVersion
-  #define MyAppVersion "0.1.0"
+  #define MyAppVersion "0.1.1"
 #endif
 
 #ifndef MyVersionNumeric
-  #define MyVersionNumeric "0.1.0.0"
+  #define MyVersionNumeric "0.1.1.0"
 #endif
 
 #ifndef PublishDir

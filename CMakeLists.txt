@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.29)
 
-project(PrismBar VERSION 0.1.0 LANGUAGES CXX)
+project(PrismBar VERSION 0.1.1 LANGUAGES CXX)
 
 if(NOT WIN32)
     message(FATAL_ERROR "PrismBar.Core targets Windows 10/11 only.")

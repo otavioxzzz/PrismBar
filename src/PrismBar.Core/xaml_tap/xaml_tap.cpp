@@ -731,10 +731,14 @@ private:
         }
         tap::CapsuleLayout layout{};
         tap::PillLayout pill{};
+        tap::CapsuleLayout tray{};
         bool hasPill = false;
+        bool trayMeasured = false;
         std::size_t buttons = 0;
         double minLeft = 0.0;
         double maxRight = 0.0;
+        double trayMinLeft = 0.0;
+        double trayMaxRight = 0.0;
         if (glass_.refresh_layout(controlWindow_.load(std::memory_order_acquire),
                                   true,
                                   layout,
@@ -742,8 +746,12 @@ private:
                                   hasPill,
                                   buttons,
                                   minLeft,
-                                  maxRight)) {
-            log_.write(L"Liquid glass capsule refreshed: buttons=%zu minLeft=%.1f maxRight=%.1f left=%.1f width=%.1f radius=%.1f pill=%d pillLeft=%.1f pillWidth=%.1f.",
+                                  maxRight,
+                                  tray,
+                                  trayMeasured,
+                                  trayMinLeft,
+                                  trayMaxRight)) {
+            log_.write(L"Liquid glass capsule refreshed: buttons=%zu minLeft=%.1f maxRight=%.1f left=%.1f width=%.1f radius=%.1f pill=%d pillLeft=%.1f pillWidth=%.1f tray=%d trayMinLeft=%.1f trayMaxRight=%.1f trayWidth=%.1f trayCapsuleLeft=%.1f trayCapsuleWidth=%.1f.",
                        buttons,
                        minLeft,
                        maxRight,
@@ -752,7 +760,13 @@ private:
                        layout.radius,
                        hasPill ? 1 : 0,
                        pill.left,
-                       pill.width);
+                       pill.width,
+                       trayMeasured ? 1 : 0,
+                       trayMinLeft,
+                       trayMaxRight,
+                       trayMaxRight - trayMinLeft,
+                       tray.left,
+                       tray.width);
         } else {
             log_.write(L"Liquid glass capsule refresh pending: buttons=%zu minLeft=%.1f maxRight=%.1f.",
                        buttons,
@@ -772,10 +786,14 @@ private:
             if (tap::IsLiquidGlassMode(mode_)) {
                 tap::CapsuleLayout layout{};
                 tap::PillLayout pill{};
+                tap::CapsuleLayout tray{};
                 bool hasPill = false;
+                bool trayMeasured = false;
                 std::size_t buttons = 0;
                 double minLeft = 0.0;
                 double maxRight = 0.0;
+                double trayMinLeft = 0.0;
+                double trayMaxRight = 0.0;
                 if (glass_.refresh_layout(controlWindow_.load(std::memory_order_acquire),
                                           true,
                                           layout,
@@ -783,8 +801,12 @@ private:
                                           hasPill,
                                           buttons,
                                           minLeft,
-                                          maxRight)) {
-                    log_.write(L"Liquid glass capsule applied: buttons=%zu minLeft=%.1f maxRight=%.1f left=%.1f width=%.1f radius=%.1f pill=%d pillLeft=%.1f pillWidth=%.1f.",
+                                          maxRight,
+                                          tray,
+                                          trayMeasured,
+                                          trayMinLeft,
+                                          trayMaxRight)) {
+                    log_.write(L"Liquid glass capsule applied: buttons=%zu minLeft=%.1f maxRight=%.1f left=%.1f width=%.1f radius=%.1f pill=%d pillLeft=%.1f pillWidth=%.1f tray=%d trayMinLeft=%.1f trayMaxRight=%.1f trayWidth=%.1f trayCapsuleLeft=%.1f trayCapsuleWidth=%.1f.",
                                buttons,
                                minLeft,
                                maxRight,
@@ -793,7 +815,13 @@ private:
                                layout.radius,
                                hasPill ? 1 : 0,
                                pill.left,
-                               pill.width);
+                               pill.width,
+                               trayMeasured ? 1 : 0,
+                               trayMinLeft,
+                               trayMaxRight,
+                               trayMaxRight - trayMinLeft,
+                               tray.left,
+                               tray.width);
                 } else {
                     log_.write(L"Liquid glass capsule geometry pending: buttons=%zu minLeft=%.1f maxRight=%.1f (no main TaskbarFrame buttons measured).",
                                buttons,
