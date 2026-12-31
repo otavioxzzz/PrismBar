@@ -171,10 +171,6 @@ public sealed partial class MainViewModel : ObservableObject
 
     public Visibility XamlBridgeFallbackVisibility => XamlBridgeAvailable ? Visibility.Collapsed : Visibility.Visible;
 
-    public string SelectedModeDescription =>
-        Modes.FirstOrDefault(mode => string.Equals(mode.Id, SelectedMode, StringComparison.Ordinal))?.Description
-        ?? string.Empty;
-
     public string TintOpacityText => $"{Math.Round(TintOpacityPercent, MidpointRounding.AwayFromZero):0}%";
 
     public string SpecularIntensityText =>
@@ -194,7 +190,6 @@ public sealed partial class MainViewModel : ObservableObject
     partial void OnSelectedModeChanged(string value)
     {
         SyncModeSelections();
-        OnPropertyChanged(nameof(SelectedModeDescription));
         OnPropertyChanged(nameof(IsLiquidGlassVisibility));
         OnPropertyChanged(nameof(PreviewSummary));
     }
@@ -542,7 +537,6 @@ public sealed partial class MainViewModel : ObservableObject
             ? settings.Taskbar.MonitorScope
             : MonitorScopes.All;
 
-        OnPropertyChanged(nameof(SelectedModeDescription));
         OnPropertyChanged(nameof(IsLiquidGlassVisibility));
         OnPropertyChanged(nameof(PreviewSummary));
     }
@@ -645,7 +639,7 @@ public sealed partial class MainViewModel : ObservableObject
             new ModeOption(
                 PrismModeIds.Clear,
                 "Clear",
-                "Deixa o fundo da barra de tarefas totalmente transparente.",
+                "Deixa o fundo da barra totalmente transparente.",
                 wallpaper,
                 new SolidColorBrush(ColorHex.FromArgb(0x00, 0xFF, 0xFF, 0xFF)),
                 SelectMode,
@@ -653,7 +647,7 @@ public sealed partial class MainViewModel : ObservableObject
             new ModeOption(
                 PrismModeIds.Blur,
                 "Blur",
-                "Fosco colorido progressivo: em 0% mostra apenas o desfoque puro; a tinta chega a 65% e o efeito aveludado a 55% conforme a intensidade, sem borda.",
+                "Vidro fosco colorido que suaviza o papel de parede.",
                 wallpaper,
                 new SolidColorBrush(ColorHex.FromArgb(0xE6, 0x20, 0x20, 0x20)),
                 SelectMode,
@@ -661,7 +655,7 @@ public sealed partial class MainViewModel : ObservableObject
             new ModeOption(
                 PrismModeIds.Acrylic,
                 "Acrylic",
-                "Vidro cristalino: em 0% mostra apenas o desfoque puro; a tinta chega a 45% e o brilho cristalino a 18% conforme a intensidade, com borda superior iluminada de 1px.",
+                "Vidro cristalino translúcido com brilho de borda.",
                 wallpaper,
                 new SolidColorBrush(ColorHex.FromArgb(0x99, 0x6C, 0x4C, 0xE0)),
                 SelectMode,
@@ -669,7 +663,7 @@ public sealed partial class MainViewModel : ObservableObject
             new ModeOption(
                 PrismModeIds.LiquidGlassLight,
                 "Liquid Glass (Claro)",
-                "Vidro óptico ultra-transparente: cápsula flutuante com tinta branca #FFFFFF de opacidade mínima (até 6% de TintOpacity e 15% de TintLuminosityOpacity, escalando a partir de 0%) para deixar o wallpaper vivo e colorido. Borda externa orgânica de 1.25 px (#A8FFFFFF no topo, #06FFFFFF nas laterais e #65FFFFFF na base), lente convexa interna (#42FFFFFF no topo até #00FFFFFF), bisel interno sutil de 0.6 px a 1.8 px de recuo, reflexo especular que acompanha o ponteiro, sombra suave de elevação, pílula de cristal interna (#42FFFFFF, borda em gradiente #B8FFFFFF/#38FFFFFF/#75FFFFFF de 1.15 px e brilho superior #30FFFFFF) com mola de ~220 ms e cápsula secundária na bandeja/relógio.",
+                "Cápsula flutuante de cristal claro inspirada no iOS.",
                 wallpaper,
                 LiquidGlassPreview.CreateFillBrush(PrismModeIds.LiquidGlassLight, 0.65),
                 SelectMode,
@@ -695,7 +689,7 @@ public sealed partial class MainViewModel : ObservableObject
             new ModeOption(
                 PrismModeIds.LiquidGlassDark,
                 "Liquid Glass (Escuro)",
-                "Vidro óptico ultra-transparente na variante escura: cápsula flutuante com tinta #0B0E14 de opacidade mínima (até 14% de TintOpacity e 18% de TintLuminosityOpacity, escalando a partir de 0%) para deixar o wallpaper vivo e colorido. Borda externa orgânica de 1.25 px (#78FFFFFF no topo, #06FFFFFF nas laterais e #45FFFFFF na base), lente convexa interna (#42FFFFFF no topo até #00FFFFFF), bisel interno sutil de 0.6 px a 1.8 px de recuo, reflexo especular que acompanha o ponteiro, sombra suave de elevação, pílula de cristal interna (#2EFFFFFF, borda em gradiente #B8FFFFFF/#38FFFFFF/#75FFFFFF de 1.15 px e brilho superior #30FFFFFF) com mola de ~220 ms e cápsula secundária na bandeja/relógio.",
+                "Cápsula flutuante de vidro fumê inspirada no iOS.",
                 wallpaper,
                 LiquidGlassPreview.CreateFillBrush(PrismModeIds.LiquidGlassDark, 0.65),
                 SelectMode,

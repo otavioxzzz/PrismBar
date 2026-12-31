@@ -358,7 +358,7 @@
 
         <controls:SettingsCard
           Header="Modo da barra de tarefas"
-          Description="{x:Bind ViewModel.SelectedModeDescription, Mode=OneWay}"
+          Description="Escolha o estilo visual aplicado à barra de tarefas do Windows."
           ContentAlignment="Vertical"
           
           CornerRadius="8">
@@ -445,7 +445,6 @@
                         Text="{x:Bind Description}"
                         MaxLines="2"
                         TextWrapping="Wrap"
-                        TextTrimming="CharacterEllipsis"
                         Style="{StaticResource CaptionTextBlockStyle}"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </StackPanel>
@@ -481,126 +480,149 @@
         </controls:SettingsCard>
 
         <controls:SettingsCard
-          Header="Cor da tinta"
-          Description="Cor aplicada ao fundo da barra de tarefas nos modos Clear, Blur e Acrylic. O Liquid Glass usa a tinta clara ou escura fixa da variante."
-          CornerRadius="8">
-          <controls:SettingsCard.HeaderIcon>
-            <FontIcon Glyph="&#xE790;" />
-          </controls:SettingsCard.HeaderIcon>
-          <Button
-            Padding="10,6"
-            CornerRadius="4"
-            ToolTipService.ToolTip="Escolher uma cor personalizada"
-            AutomationProperties.Name="Escolher cor da tinta">
-            <StackPanel Orientation="Horizontal" Spacing="8">
-              <Border
-                Width="18"
-                Height="18"
-                VerticalAlignment="Center"
-                Background="{x:Bind ViewModel.TintColorSwatchBrush, Mode=OneWay}"
-                BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
-                BorderThickness="1"
-                CornerRadius="4" />
-              <TextBlock
-                Text="{x:Bind ViewModel.TintColor, Mode=OneWay}"
-                FontSize="13"
-                VerticalAlignment="Center" />
-              <FontIcon
-                Glyph="&#xE70D;"
-                FontSize="10"
-                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                VerticalAlignment="Center" />
-            </StackPanel>
-            <Button.Flyout>
-              <Flyout Placement="BottomEdgeAlignedRight">
-                <StackPanel Width="300" Spacing="10">
-                  <TextBlock Text="Cor da tinta" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                  <TextBlock
-                    Text="Escolha uma cor personalizada em #RRGGBB."
-                    Style="{StaticResource CaptionTextBlockStyle}"
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                  <ColorPicker
-                    MinWidth="280"
-                    Color="{x:Bind ViewModel.TintColorValue, Mode=TwoWay}"
-                    ColorSpectrumShape="Box"
-                    IsAlphaEnabled="False"
-                    IsAlphaSliderVisible="False"
-                    IsAlphaTextInputVisible="False"
-                    IsColorChannelTextInputVisible="False"
-                    IsHexInputVisible="True"
-                    IsMoreButtonVisible="False" />
-                </StackPanel>
-              </Flyout>
-            </Button.Flyout>
-          </Button>
-        </controls:SettingsCard>
-
-        <controls:SettingsCard
-          Header="Paleta rápida"
-          Description="Cores recomendadas para os modos Clear, Blur e Acrylic. O Liquid Glass mantém a tinta óptica clara ou escura da variante."
+          AutomationProperties.Name="Cor e Paleta Rápida"
           ContentAlignment="Vertical"
-          
           CornerRadius="8">
-          <controls:SettingsCard.HeaderIcon>
-            <FontIcon Glyph="&#xE790;" />
-          </controls:SettingsCard.HeaderIcon>
-          <ItemsRepeater ItemsSource="{x:Bind ViewModel.TintPresets}">
-            <ItemsRepeater.Layout>
-              <UniformGridLayout
-                Orientation="Horizontal"
-                MinItemWidth="150"
-                MinItemHeight="36"
-                MinColumnSpacing="8"
-                MinRowSpacing="8"
-                ItemsStretch="Fill" />
-            </ItemsRepeater.Layout>
-            <ItemsRepeater.ItemTemplate>
-              <DataTemplate x:DataType="vm:TintPresetOption">
-                <Button
-                  HorizontalAlignment="Stretch"
-                  HorizontalContentAlignment="Left"
-                  VerticalAlignment="Stretch"
-                  Padding="10,7"
-                  Background="{ThemeResource ControlFillColorDefaultBrush}"
-                  BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                  BorderThickness="1"
-                  CornerRadius="6"
-                  Command="{x:Bind SelectCommand}"
-                  ToolTipService.ToolTip="{x:Bind Hex}"
-                  AutomationProperties.Name="{x:Bind Name}">
-                  <Grid>
-                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                      <Border
-                        Width="18"
-                        Height="18"
-                        VerticalAlignment="Center"
-                        Background="{x:Bind SwatchBrush}"
-                        BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
-                        BorderThickness="1"
-                        CornerRadius="9" />
+          <StackPanel Spacing="12">
+            <Grid ColumnSpacing="12">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <FontIcon
+                Glyph="&#xE790;"
+                FontSize="20"
+                VerticalAlignment="Center" />
+              <StackPanel
+                Grid.Column="1"
+                Spacing="2"
+                VerticalAlignment="Center">
+                <TextBlock
+                  Text="Cor da tinta"
+                  Style="{StaticResource BodyStrongTextBlockStyle}" />
+                <TextBlock
+                  Text="Escolha uma cor personalizada ou selecione um tom da paleta rápida."
+                  TextWrapping="Wrap"
+                  Style="{StaticResource CaptionTextBlockStyle}"
+                  Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+              </StackPanel>
+              <Button
+                Grid.Column="2"
+                Padding="10,6"
+                CornerRadius="4"
+                ToolTipService.ToolTip="Escolher uma cor personalizada"
+                AutomationProperties.Name="Escolher cor da tinta">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Border
+                    Width="18"
+                    Height="18"
+                    VerticalAlignment="Center"
+                    Background="{x:Bind ViewModel.TintColorSwatchBrush, Mode=OneWay}"
+                    BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="4" />
+                  <TextBlock
+                    Text="{x:Bind ViewModel.TintColor, Mode=OneWay}"
+                    FontSize="13"
+                    VerticalAlignment="Center" />
+                  <FontIcon
+                    Glyph="&#xE70D;"
+                    FontSize="10"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    VerticalAlignment="Center" />
+                </StackPanel>
+                <Button.Flyout>
+                  <Flyout Placement="BottomEdgeAlignedRight">
+                    <StackPanel Width="300" Spacing="10">
+                      <TextBlock Text="Cor da tinta" Style="{StaticResource BodyStrongTextBlockStyle}" />
                       <TextBlock
-                        Text="{x:Bind Name}"
-                        FontSize="13"
-                        VerticalAlignment="Center" />
-                      <FontIcon
-                        Glyph="&#xE73E;"
-                        FontSize="11"
-                        Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                        VerticalAlignment="Center"
-                        Visibility="{x:Bind SelectionBorderVisibility, Mode=OneWay}" />
+                        Text="Escolha uma cor personalizada."
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                      <ColorPicker
+                        MinWidth="280"
+                        Color="{x:Bind ViewModel.TintColorValue, Mode=TwoWay}"
+                        ColorSpectrumShape="Box"
+                        IsAlphaEnabled="False"
+                        IsAlphaSliderVisible="False"
+                        IsAlphaTextInputVisible="False"
+                        IsColorChannelTextInputVisible="False"
+                        IsHexInputVisible="True"
+                        IsMoreButtonVisible="False" />
                     </StackPanel>
-                    <Border
-                      Margin="-10,-7"
-                      BorderBrush="{ThemeResource AccentFillColorDefaultBrush}"
-                      BorderThickness="2"
-                      CornerRadius="5"
-                      IsHitTestVisible="False"
-                      Visibility="{x:Bind SelectionBorderVisibility, Mode=OneWay}" />
-                  </Grid>
-                </Button>
-              </DataTemplate>
-            </ItemsRepeater.ItemTemplate>
-          </ItemsRepeater>
+                  </Flyout>
+                </Button.Flyout>
+              </Button>
+            </Grid>
+
+            <Border
+              Height="1"
+              Background="{ThemeResource CardStrokeColorDefaultBrush}" />
+
+            <StackPanel Spacing="8">
+              <TextBlock
+                Text="Paleta rápida"
+                Style="{StaticResource BodyStrongTextBlockStyle}" />
+              <ItemsRepeater ItemsSource="{x:Bind ViewModel.TintPresets}">
+                <ItemsRepeater.Layout>
+                  <UniformGridLayout
+                    Orientation="Horizontal"
+                    MinItemWidth="150"
+                    MinItemHeight="36"
+                    MinColumnSpacing="8"
+                    MinRowSpacing="8"
+                    ItemsStretch="Fill" />
+                </ItemsRepeater.Layout>
+                <ItemsRepeater.ItemTemplate>
+                  <DataTemplate x:DataType="vm:TintPresetOption">
+                    <Button
+                      HorizontalAlignment="Stretch"
+                      HorizontalContentAlignment="Left"
+                      VerticalAlignment="Stretch"
+                      Padding="10,7"
+                      Background="{ThemeResource ControlFillColorDefaultBrush}"
+                      BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                      BorderThickness="1"
+                      CornerRadius="6"
+                      Command="{x:Bind SelectCommand}"
+                      ToolTipService.ToolTip="{x:Bind Hex}"
+                      AutomationProperties.Name="{x:Bind Name}">
+                      <Grid>
+                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                          <Border
+                            Width="18"
+                            Height="18"
+                            VerticalAlignment="Center"
+                            Background="{x:Bind SwatchBrush}"
+                            BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="9" />
+                          <TextBlock
+                            Text="{x:Bind Name}"
+                            FontSize="13"
+                            VerticalAlignment="Center" />
+                          <FontIcon
+                            Glyph="&#xE73E;"
+                            FontSize="11"
+                            Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                            VerticalAlignment="Center"
+                            Visibility="{x:Bind SelectionBorderVisibility, Mode=OneWay}" />
+                        </StackPanel>
+                        <Border
+                          Margin="-10,-7"
+                          BorderBrush="{ThemeResource AccentFillColorDefaultBrush}"
+                          BorderThickness="2"
+                          CornerRadius="5"
+                          IsHitTestVisible="False"
+                          Visibility="{x:Bind SelectionBorderVisibility, Mode=OneWay}" />
+                      </Grid>
+                    </Button>
+                  </DataTemplate>
+                </ItemsRepeater.ItemTemplate>
+              </ItemsRepeater>
+            </StackPanel>
+          </StackPanel>
         </controls:SettingsCard>
 
         <controls:SettingsCard
