@@ -34,6 +34,8 @@ public sealed partial class MainViewModel : ObservableObject
     private bool _syncingOpacity;
     private bool _syncingSpecular;
     private bool _syncingStartWithWindows;
+    private bool _syncingBehavior;
+    private bool _behaviorApplyPending;
     private int _engineAbiVersion = CoreClient.SupportedAbiVersion;
 
     public MainViewModel(
@@ -347,6 +349,36 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(PreviewSummary));
     }
 
+    partial void OnApplyOnStartupChanged(bool value)
+    {
+        if (_syncingBehavior)
+        {
+            return;
+        }
+
+        QueueBehaviorApply();
+    }
+
+    partial void OnFollowExplorerRestartsChanged(bool value)
+    {
+        if (_syncingBehavior)
+        {
+            return;
+        }
+
+        QueueBehaviorApply();
+    }
+
+    partial void OnSelectedMonitorScopeChanged(string value)
+    {
+        if (_syncingBehavior || string.IsNullOrWhiteSpace(value))
+        {
+            return;
+        }
+
+        QueueBehaviorApply();
+    }
+
     partial void OnStartWithWindowsChanged(bool value)
     {
         if (_syncingStartWithWindows)
@@ -409,6 +441,11 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(IsNotBusy));
         ApplyCommand.NotifyCanExecuteChanged();
         RestoreCommand.NotifyCanExecuteChanged();
+
+        if (!value && _behaviorApplyPending)
+        {
+            _ = _dispatcher.TryEnqueue(() => _ = ApplyPendingBehaviorChangeAsync());
+        }
     }
 
     private bool CanApply() => !IsBusy;
@@ -443,8 +480,35 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand(CanExecute = nameof(CanApply))]
-    private async Task ApplyAsync()
+    private Task ApplyAsync() => ApplySettingsAsync();
+
+    private void QueueBehaviorApply()
     {
+        _behaviorApplyPending = true;
+        if (!IsBusy)
+        {
+            _ = ApplyPendingBehaviorChangeAsync();
+        }
+    }
+
+    private async Task ApplyPendingBehaviorChangeAsync()
+    {
+        if (IsBusy || !_behaviorApplyPending)
+        {
+            return;
+        }
+
+        _behaviorApplyPending = false;
+        await ApplySettingsAsync("Comportamento atualizado e salvo em settings.json.");
+    }
+
+    private async Task ApplySettingsAsync(string? successMessage = null)
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
         IsBusy = true;
         try
         {
@@ -465,7 +529,9 @@ public sealed partial class MainViewModel : ObservableObject
             }
             else
             {
-                ShowStatus($"Modo '{DisplayNameFor(settings.ActiveMode)}' aplicado e salvo.", InfoBarSeverity.Success);
+                ShowStatus(
+                    successMessage ?? $"Modo '{DisplayNameFor(settings.ActiveMode)}' aplicado e salvo.",
+                    InfoBarSeverity.Success);
             }
         }
         catch (Exception ex)
@@ -614,11 +680,19 @@ public sealed partial class MainViewModel : ObservableObject
         SetFormSpecular(settings.LiquidGlass.SpecularIntensity);
         TrayCapsule = settings.LiquidGlass.TrayCapsule;
 
-        ApplyOnStartup = settings.Behavior.ApplyOnStartup;
-        FollowExplorerRestarts = settings.Behavior.FollowExplorerRestarts;
-        SelectedMonitorScope = MonitorScopes.AllValues.Contains(settings.Taskbar.MonitorScope, StringComparer.Ordinal)
-            ? settings.Taskbar.MonitorScope
-            : MonitorScopes.All;
+        _syncingBehavior = true;
+        try
+        {
+            ApplyOnStartup = settings.Behavior.ApplyOnStartup;
+            FollowExplorerRestarts = settings.Behavior.FollowExplorerRestarts;
+            SelectedMonitorScope = MonitorScopes.AllValues.Contains(settings.Taskbar.MonitorScope, StringComparer.Ordinal)
+                ? settings.Taskbar.MonitorScope
+                : MonitorScopes.All;
+        }
+        finally
+        {
+            _syncingBehavior = false;
+        }
 
         OnPropertyChanged(nameof(IsLiquidGlassVisibility));
         OnPropertyChanged(nameof(PreviewSummary));

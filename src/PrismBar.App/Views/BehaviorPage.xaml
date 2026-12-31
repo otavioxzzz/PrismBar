@@ -22,35 +22,13 @@
         Style="{StaticResource TitleTextBlockStyle}"
         VerticalAlignment="Center" />
 
-      <StackPanel
+      <ProgressRing
         Grid.Column="1"
-        Orientation="Horizontal"
-        Spacing="8"
-        VerticalAlignment="Center">
-        <ProgressRing
-          Width="20"
-          Height="20"
-          Margin="0,0,4,0"
-          VerticalAlignment="Center"
-          IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
-        <Button
-          Command="{x:Bind ViewModel.RestoreCommand}"
-          AutomationProperties.Name="Restaurar taskbar">
-          <StackPanel Orientation="Horizontal" Spacing="8">
-            <FontIcon Glyph="&#xE7A7;" FontSize="14" />
-            <TextBlock Text="Restaurar taskbar" />
-          </StackPanel>
-        </Button>
-        <Button
-          Style="{StaticResource AccentButtonStyle}"
-          Command="{x:Bind ViewModel.ApplyCommand}"
-          AutomationProperties.Name="Aplicar alterações">
-          <StackPanel Orientation="Horizontal" Spacing="8">
-            <FontIcon Glyph="&#xE73E;" FontSize="14" />
-            <TextBlock Text="Aplicar alterações" />
-          </StackPanel>
-        </Button>
-      </StackPanel>
+        Width="20"
+        Height="20"
+        Margin="0,0,4,0"
+        VerticalAlignment="Center"
+        IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
     </Grid>
 
     <ScrollViewer
@@ -148,7 +126,7 @@
 
         <TextBlock
           Margin="2,12,0,0"
-          Text="Iniciar com o Windows é aplicado imediatamente no registro do usuário. As demais alterações de comportamento são aplicadas ao clicar em Aplicar alterações e salvas em %LOCALAPPDATA%\PrismBar\settings.json."
+          Text="Iniciar com o Windows é aplicado imediatamente no registro do usuário. As demais alterações de comportamento são aplicadas e salvas automaticamente em %LOCALAPPDATA%\PrismBar\settings.json."
           TextWrapping="Wrap"
           Style="{StaticResource CaptionTextBlockStyle}"
           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
