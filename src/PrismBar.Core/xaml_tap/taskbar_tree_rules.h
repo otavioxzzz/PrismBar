@@ -96,6 +96,26 @@ inline bool IsTaskListButtonClass(std::wstring_view className) noexcept {
     return EndsWithIgnoreCase(className, L"TaskListButton");
 }
 
+/// Central system toggle buttons (Taskbar.ExperienceToggleButton) that share
+/// the same native square background/selection artifacts as TaskListButton.
+inline bool IsExperienceToggleButtonClass(std::wstring_view className) noexcept {
+    return EndsWithIgnoreCase(className, L"ExperienceToggleButton");
+}
+
+/// Buttons whose internal native square backgrounds are neutralized while
+/// Liquid Glass is active.
+inline bool IsLiquidGlassButtonHostClass(std::wstring_view className) noexcept {
+    return IsTaskListButtonClass(className) || IsExperienceToggleButtonClass(className);
+}
+
+/// Visual classes that represent icons/content and must never be neutralized
+/// as background artifacts.
+inline bool IsIconVisualClassName(std::wstring_view className) noexcept {
+    return ContainsIgnoreCase(className, L"Image") ||
+           ContainsIgnoreCase(className, L"Icon") ||
+           ContainsIgnoreCase(className, L"Glyph");
+}
+
 /// WinUI taskbar app buttons expose the foreground window through two visual
 /// state groups: RunningIndicatorStates (ActiveRunningIndicator versus
 /// InactiveRunningIndicator / NoRunningIndicator) and CommonStates
@@ -123,17 +143,25 @@ inline bool IsActiveTaskbarVisualState(std::wstring_view groupName,
 }
 
 /// Native running-indicator ticks inside a TaskListButton (for example
-/// "RunningIndicator" / "RunningIndicatorElement") are hidden while Liquid
-/// Glass is active so only the injected glass pill and hover highlight remain.
+/// "RunningIndicator" / "RunningIndicatorElement"). They stay visible while
+/// Liquid Glass is active so open-app ticks remain crisp inside the capsule.
 inline bool IsRunningIndicatorElementName(std::wstring_view name) noexcept {
     return !name.empty() && ContainsIgnoreCase(name, L"RunningIndicator");
 }
 
-/// Native square hover/selection background elements inside a TaskListButton
-/// (for example "BackgroundElement", "HoverBackground", "SelectionBackground")
-/// are neutralized and replaced by the injected soft translucent highlight.
-inline bool IsTaskListHoverBackgroundName(std::wstring_view name) noexcept {
-    if (name.empty()) {
+/// Native square background/selection elements inside a TaskListButton or
+/// ExperienceToggleButton (for example "BackgroundElement", "HoverBackground",
+/// "SelectionBackground") are neutralized and replaced by the injected glass
+/// pill/hover highlight. Icons, glyphs and RunningIndicator elements are never
+/// classified as backgrounds.
+inline bool IsTaskListBackgroundElementName(std::wstring_view name) noexcept {
+    if (name.empty() || IsRunningIndicatorElementName(name)) {
+        return false;
+    }
+    if (ContainsIgnoreCase(name, L"Icon") ||
+        ContainsIgnoreCase(name, L"Image") ||
+        ContainsIgnoreCase(name, L"Glyph") ||
+        ContainsIgnoreCase(name, L"Text")) {
         return false;
     }
     return ContainsIgnoreCase(name, L"Background") ||

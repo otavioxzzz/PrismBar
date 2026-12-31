@@ -189,7 +189,7 @@
                     BorderThickness="0"
                     CornerRadius="20.2"
                     IsHitTestVisible="False" />
-                  <!--  Inner glass pill highlighting the active icon  -->
+                  <!--  Inner crystal pill highlighting the active icon  -->
                   <Border
                     x:Name="PreviewActivePill"
                     Width="46"
@@ -201,7 +201,14 @@
                     BorderThickness="0"
                     CornerRadius="19"
                     IsHitTestVisible="False"
-                    Visibility="Collapsed" />
+                    Visibility="Collapsed">
+                    <Border
+                      x:Name="PreviewActivePillGlow"
+                      Background="Transparent"
+                      BorderThickness="0"
+                      CornerRadius="17.85"
+                      IsHitTestVisible="False" />
+                  </Border>
                   <StackPanel
                       Margin="14,0"
                       Orientation="Horizontal"
@@ -422,7 +429,12 @@
                           BorderThickness="{x:Bind PreviewTaskbarPillBorderThickness}"
                           CornerRadius="4"
                           IsHitTestVisible="False"
-                          Visibility="{x:Bind PreviewTaskbarPillVisibility}" />
+                          Visibility="{x:Bind PreviewTaskbarPillVisibility}">
+                          <Border
+                            Background="{x:Bind PreviewTaskbarPillGlow}"
+                            CornerRadius="2.85"
+                            IsHitTestVisible="False" />
+                        </Border>
                       </Grid>
                     </Border>
                     <StackPanel Grid.Column="1" Spacing="1">
@@ -593,7 +605,7 @@
 
         <controls:SettingsCard
           Header="Opacidade e intensidade"
-          Description="Escala proporcional a partir de 0% (apenas desfoque puro): Blur usa TintOpacity até 0.65 e TintLuminosityOpacity até 0.55 (sem borda); Acrylic usa TintOpacity até 0.45 e TintLuminosityOpacity até 0.18 (borda superior de 1px); Liquid Glass (Claro) usa tinta #FFFFFF com TintOpacity até 0.06 e TintLuminosityOpacity até 0.15; Liquid Glass (Escuro) usa tinta #0B0E14 com TintOpacity até 0.14 e TintLuminosityOpacity até 0.18; ambos com cápsula flutuante ultra-transparente, borda externa orgânica de 1.0 px (#60FFFFFF topo, #06FFFFFF laterais, #30FFFFFF base), lente convexa interna (#36FFFFFF → transparente em 35% → #1AFFFFFF), bisel interno sutil de 0.6 px, reflexo especular no ponteiro, pílula de vidro com mola de ~220 ms, cápsula na bandeja/relógio e limpeza dos indicadores nativos do Windows 11."
+          Description="Escala proporcional a partir de 0% (apenas desfoque puro): Blur usa TintOpacity até 0.65 e TintLuminosityOpacity até 0.55 (sem borda); Acrylic usa TintOpacity até 0.45 e TintLuminosityOpacity até 0.18 (borda superior de 1px); Liquid Glass (Claro) usa tinta #FFFFFF com TintOpacity até 0.06 e TintLuminosityOpacity até 0.15 (borda #A8FFFFFF topo/#65FFFFFF base); Liquid Glass (Escuro) usa tinta #0B0E14 com TintOpacity até 0.14 e TintLuminosityOpacity até 0.18 (borda #78FFFFFF topo/#45FFFFFF base); ambos com cápsula flutuante ultra-transparente de borda orgânica 1.25 px com laterais #06FFFFFF, lente convexa interna (#42FFFFFF → #00FFFFFF), bisel interno sutil de 0.6 px, reflexo especular no ponteiro, pílula de cristal com fundo #42FFFFFF/#2EFFFFFF, borda em gradiente #B8FFFFFF/#38FFFFFF/#75FFFFFF de 1.15 px, brilho interno superior #30FFFFFF e mola de ~220 ms, cápsula na bandeja/relógio e neutralização apenas dos fundos quadrados nativos de TaskListButton/ExperienceToggleButton mantendo ícones e RunningIndicator visíveis."
           CornerRadius="8">
           <controls:SettingsCard.HeaderIcon>
             <FontIcon Glyph="&#xE706;" />

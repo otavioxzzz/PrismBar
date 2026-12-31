@@ -6,11 +6,12 @@
 namespace prism::core::xaml_tap {
 
 inline constexpr double kLiquidGlassAnimationDurationMs = 220.0;
-inline constexpr double kLiquidGlassCapsuleVerticalMargin = 4.0;
+inline constexpr double kLiquidGlassCapsuleVerticalMargin = 2.0;
 inline constexpr double kLiquidGlassCapsuleHorizontalPadding = 12.0;
 inline constexpr double kLiquidGlassTrayHorizontalPadding = 8.0;
 inline constexpr double kLiquidGlassInnerBevelInset = 1.8;
 inline constexpr double kLiquidGlassPillInset = 3.0;
+inline constexpr double kLiquidGlassPillHighlightInset = 1.15;
 inline constexpr double kLiquidGlassPillMotionExpansion = 2.0;
 inline constexpr double kLiquidGlassSpringDampingRatio = 0.72;
 inline constexpr double kLiquidGlassSpringNaturalFrequency = 36.0;
@@ -46,7 +47,8 @@ inline bool IsUsableDimension(double value) noexcept {
 
 /// Computes the floating capsule around the measured taskbar icon span.
 ///
-/// The capsule floats vertically with a small top/bottom margin, uses fully
+/// The capsule floats vertically with a small 2 px top/bottom margin (so
+/// RunningIndicator ticks remain comfortably inside the glass), uses fully
 /// rounded ends (RadiusX = RadiusY = Height / 2), hugs the measured icons with
 /// 12 px horizontal padding on each side (Width = span + 24, Margin.Left =
 /// minLeft - 12) and is clamped inside the parent bounds. Invalid or empty
@@ -170,8 +172,33 @@ inline bool IsUsablePill(const PillLayout& pill) noexcept {
            std::isfinite(pill.left) && std::isfinite(pill.top);
 }
 
+/// Computes the top inner-glow layer nested inside the active pill, inset by
+/// the pill border thickness so the gradient fills the crystal interior without
+/// covering its specular stroke.
+inline PillLayout ComputePillHighlightLayout(const PillLayout& pill,
+                                             double inset = kLiquidGlassPillHighlightInset) noexcept {
+    PillLayout result{};
+    if (!IsUsablePill(pill) || !std::isfinite(pill.bottom)) {
+        return result;
+    }
+    double margin = inset;
+    if (!std::isfinite(margin) || margin < 0.0) {
+        margin = 0.0;
+    }
+    if ((margin * 2.0) >= pill.width || (margin * 2.0) >= pill.height) {
+        return result;
+    }
+    result.left = pill.left + margin;
+    result.top = pill.top + margin;
+    result.bottom = pill.bottom + margin;
+    result.width = pill.width - (margin * 2.0);
+    result.height = pill.height - (margin * 2.0);
+    result.radius = result.height / 2.0;
+    return result;
+}
+
 /// Secondary floating capsule wrapping the system tray / clock. It shares the
-/// outer capsule's 4 px vertical margin, so Height = ParentHeight - 8 and
+/// outer capsule's 2 px vertical margin, so Height = ParentHeight - 4 and
 /// Radius = Height / 2, with a slightly tighter 8 px horizontal padding.
 inline CapsuleLayout ComputeTrayCapsuleLayout(double parentWidth,
                                               double parentHeight,

@@ -623,7 +623,7 @@ public sealed partial class MainViewModel : ObservableObject
             new ModeOption(
                 PrismModeIds.LiquidGlassLight,
                 "Liquid Glass (Claro)",
-                "Vidro óptico ultra-transparente: cápsula flutuante com tinta branca #FFFFFF de opacidade mínima (até 6% de TintOpacity e 15% de TintLuminosityOpacity, escalando a partir de 0%) para deixar o wallpaper vivo e colorido. Borda externa orgânica de 1.0 px (#60FFFFFF no topo, #06FFFFFF nas laterais e #30FFFFFF na base), lente convexa interna (#36FFFFFF no topo, transparente em 35% e #1AFFFFFF na base), bisel interno sutil de 0.6 px a 1.8 px de recuo, reflexo especular que acompanha o ponteiro, sombra suave de elevação, pílula de vidro interna (#2AFFFFFF, borda #2CFFFFFF de 0.75 px) com mola de ~220 ms e cápsula secundária na bandeja/relógio.",
+                "Vidro óptico ultra-transparente: cápsula flutuante com tinta branca #FFFFFF de opacidade mínima (até 6% de TintOpacity e 15% de TintLuminosityOpacity, escalando a partir de 0%) para deixar o wallpaper vivo e colorido. Borda externa orgânica de 1.25 px (#A8FFFFFF no topo, #06FFFFFF nas laterais e #65FFFFFF na base), lente convexa interna (#42FFFFFF no topo até #00FFFFFF), bisel interno sutil de 0.6 px a 1.8 px de recuo, reflexo especular que acompanha o ponteiro, sombra suave de elevação, pílula de cristal interna (#42FFFFFF, borda em gradiente #B8FFFFFF/#38FFFFFF/#75FFFFFF de 1.15 px e brilho superior #30FFFFFF) com mola de ~220 ms e cápsula secundária na bandeja/relógio.",
                 wallpaper,
                 LiquidGlassPreview.CreateFillBrush(PrismModeIds.LiquidGlassLight, 0.65),
                 SelectMode)
@@ -641,13 +641,14 @@ public sealed partial class MainViewModel : ObservableObject
                 PreviewTaskbarBevelCornerRadius = new CornerRadius(7.0 - LiquidGlassPreview.InnerBevelInset),
                 PreviewTaskbarPill = LiquidGlassPreview.CreatePillFillBrush(PrismModeIds.LiquidGlassLight),
                 PreviewTaskbarPillBorder = LiquidGlassPreview.CreatePillStrokeBrush(),
+                PreviewTaskbarPillGlow = LiquidGlassPreview.CreatePillHighlightBrush(),
                 PreviewTaskbarPillBorderThickness = new Thickness(LiquidGlassPreview.PillStrokeThickness),
                 PreviewTaskbarPillVisibility = Visibility.Visible,
             },
             new ModeOption(
                 PrismModeIds.LiquidGlassDark,
                 "Liquid Glass (Escuro)",
-                "Vidro óptico ultra-transparente na variante escura: cápsula flutuante com tinta #0B0E14 de opacidade mínima (até 14% de TintOpacity e 18% de TintLuminosityOpacity, escalando a partir de 0%) para deixar o wallpaper vivo e colorido. Borda externa orgânica de 1.0 px (#60FFFFFF no topo, #06FFFFFF nas laterais e #30FFFFFF na base), lente convexa interna (#36FFFFFF no topo, transparente em 35% e #1AFFFFFF na base), bisel interno sutil de 0.6 px a 1.8 px de recuo, reflexo especular que acompanha o ponteiro, sombra suave de elevação, pílula de vidro interna (#1CFFFFFF, borda #2CFFFFFF de 0.75 px) com mola de ~220 ms e cápsula secundária na bandeja/relógio.",
+                "Vidro óptico ultra-transparente na variante escura: cápsula flutuante com tinta #0B0E14 de opacidade mínima (até 14% de TintOpacity e 18% de TintLuminosityOpacity, escalando a partir de 0%) para deixar o wallpaper vivo e colorido. Borda externa orgânica de 1.25 px (#78FFFFFF no topo, #06FFFFFF nas laterais e #45FFFFFF na base), lente convexa interna (#42FFFFFF no topo até #00FFFFFF), bisel interno sutil de 0.6 px a 1.8 px de recuo, reflexo especular que acompanha o ponteiro, sombra suave de elevação, pílula de cristal interna (#2EFFFFFF, borda em gradiente #B8FFFFFF/#38FFFFFF/#75FFFFFF de 1.15 px e brilho superior #30FFFFFF) com mola de ~220 ms e cápsula secundária na bandeja/relógio.",
                 wallpaper,
                 LiquidGlassPreview.CreateFillBrush(PrismModeIds.LiquidGlassDark, 0.65),
                 SelectMode)
@@ -665,6 +666,7 @@ public sealed partial class MainViewModel : ObservableObject
                 PreviewTaskbarBevelCornerRadius = new CornerRadius(7.0 - LiquidGlassPreview.InnerBevelInset),
                 PreviewTaskbarPill = LiquidGlassPreview.CreatePillFillBrush(PrismModeIds.LiquidGlassDark),
                 PreviewTaskbarPillBorder = LiquidGlassPreview.CreatePillStrokeBrush(),
+                PreviewTaskbarPillGlow = LiquidGlassPreview.CreatePillHighlightBrush(),
                 PreviewTaskbarPillBorderThickness = new Thickness(LiquidGlassPreview.PillStrokeThickness),
                 PreviewTaskbarPillVisibility = Visibility.Visible,
             },

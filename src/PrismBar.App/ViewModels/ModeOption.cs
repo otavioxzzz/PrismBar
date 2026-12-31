@@ -60,6 +60,8 @@ public sealed partial class ModeOption : ObservableObject
 
     public Brush PreviewTaskbarPillBorder { get; init; } = new SolidColorBrush(ColorHex.FromArgb(0, 0, 0, 0));
 
+    public Brush PreviewTaskbarPillGlow { get; init; } = new SolidColorBrush(ColorHex.FromArgb(0, 0, 0, 0));
+
     public Thickness PreviewTaskbarPillBorderThickness { get; init; } = new(0);
 
     public Visibility PreviewTaskbarPillVisibility { get; init; } = Visibility.Collapsed;

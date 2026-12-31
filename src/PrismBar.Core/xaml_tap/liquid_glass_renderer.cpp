@@ -71,8 +71,9 @@ wuxm::LinearGradientBrush make_gradient_brush(const double* offsets,
 }
 
 /// Outer capsule organic rim: vertical LinearGradientBrush with a bright top
-/// (#60FFFFFF), barely-there sides (#06FFFFFF) and a gentle base (#30FFFFFF),
-/// with every alpha scaled by the user's specular intensity.
+/// (light #A8FFFFFF / dark #78FFFFFF), barely-there sides (#06FFFFFF) and a
+/// stronger base (light #65FFFFFF / dark #45FFFFFF), with every alpha scaled
+/// by the user's specular intensity.
 wuxm::LinearGradientBrush make_specular_brush(FillMode mode, double intensity) {
     std::uint32_t stops[kLiquidGlassSpecularStopCount]{};
     for (std::size_t index = 0; index < kLiquidGlassSpecularStopCount; ++index) {
@@ -103,8 +104,8 @@ wuxm::LinearGradientBrush make_inner_bevel_fill_brush() {
                                true);
 }
 
-/// Internal convex-lens gradient: #36FFFFFF at 0.0, transparent at 0.35 and
-/// #1AFFFFFF at 1.0, scaled by the specular intensity.
+/// Internal convex-lens gradient: #42FFFFFF at 0.0 smoothing to #00FFFFFF at
+/// 1.0, scaled by the specular intensity.
 wuxm::LinearGradientBrush make_convex_lens_brush(double intensity) {
     std::uint32_t stops[kLiquidGlassConvexLensStopCount]{};
     for (std::size_t index = 0; index < kLiquidGlassConvexLensStopCount; ++index) {
@@ -113,6 +114,24 @@ wuxm::LinearGradientBrush make_convex_lens_brush(double intensity) {
     return make_gradient_brush(kLiquidGlassConvexLensStopOffsets,
                                stops,
                                kLiquidGlassConvexLensStopCount,
+                               true);
+}
+
+/// Active-icon pill border: bright vertical specular gradient
+/// (#B8FFFFFF top, #38FFFFFF middle, #75FFFFFF base).
+wuxm::LinearGradientBrush make_pill_stroke_brush() {
+    return make_gradient_brush(kLiquidGlassPillStrokeStopOffsets,
+                               kLiquidGlassPillStrokeStops,
+                               kLiquidGlassPillStrokeStopCount,
+                               true);
+}
+
+/// Active-icon pill inner top glow: subtle white haze at the top fading to
+/// transparent by the vertical midpoint.
+wuxm::LinearGradientBrush make_pill_highlight_brush() {
+    return make_gradient_brush(kLiquidGlassPillHighlightStopOffsets,
+                               kLiquidGlassPillHighlightStops,
+                               kLiquidGlassPillHighlightStopCount,
                                true);
 }
 
@@ -301,15 +320,15 @@ void LiquidGlassRenderer::apply_shape(wuxs::Shape const& shape,
         }
         entry.stroke = stroke;
         if (entry.stroke) {
-            // Inner bevel: nested inside the outer capsule, 0.6 px inverted
-            // refraction stroke and subtle vertical fill.
+            // Inner bevel: nested inside the outer capsule, subtle inverted
+            // refraction stroke and vertical fill.
             shape.Fill(make_inner_bevel_fill_brush());
             shape.Stroke(make_inner_bevel_stroke_brush());
             shape.StrokeThickness(kLiquidGlassInnerBevelStrokeThickness);
             shape.IsHitTestVisible(false);
         } else {
-            // Outer capsule: ultra-transparent acrylic body plus the 1.0 px
-            // organic vertical rim and soft composition elevation.
+            // Outer capsule: ultra-transparent acrylic body plus the organic
+            // vertical rim and soft composition elevation.
             shape.Fill(MakeMaterialBrush(mode, sliderOpacity_));
             shape.Stroke(make_specular_brush(mode, specularIntensity_));
             shape.StrokeThickness(kLiquidGlassSpecularStrokeThickness);
@@ -889,6 +908,7 @@ bool LiquidGlassRenderer::ensure_overlays(wuxs::Shape const& reference) noexcept
         trayLens_ = make_overlay_rectangle();
         hoverHighlight_ = make_overlay_rectangle();
         pill_ = make_overlay_rectangle();
+        pillHighlight_ = make_overlay_rectangle();
         apply_elevation(trayOuter_);
 
         auto insert_overlay = [&](wuxs::Rectangle const& rectangle) -> bool {
@@ -902,7 +922,8 @@ bool LiquidGlassRenderer::ensure_overlays(wuxs::Shape const& reference) noexcept
         };
         if (!insert_overlay(lens_) || !insert_overlay(pointer_) || !insert_overlay(trayOuter_) ||
             !insert_overlay(trayBevel_) || !insert_overlay(trayLens_) ||
-            !insert_overlay(hoverHighlight_) || !insert_overlay(pill_)) {
+            !insert_overlay(hoverHighlight_) || !insert_overlay(pill_) ||
+            !insert_overlay(pillHighlight_)) {
             remove_overlays();
             return false;
         }
@@ -928,7 +949,8 @@ void LiquidGlassRenderer::remove_overlays() noexcept {
         if (panel) {
             const auto children = panel.Children();
             for (const wuxs::Rectangle* rectangle :
-                 {&lens_, &pointer_, &trayOuter_, &trayBevel_, &trayLens_, &hoverHighlight_, &pill_}) {
+                 {&lens_, &pointer_, &trayOuter_, &trayBevel_, &trayLens_, &hoverHighlight_, &pill_,
+                  &pillHighlight_}) {
                 if (*rectangle) {
                     const wux::UIElement element = *rectangle;
                     uint32_t index = 0;
@@ -943,6 +965,7 @@ void LiquidGlassRenderer::remove_overlays() noexcept {
     lens_ = nullptr;
     pointer_ = nullptr;
     pill_ = nullptr;
+    pillHighlight_ = nullptr;
     hoverHighlight_ = nullptr;
     trayOuter_ = nullptr;
     trayBevel_ = nullptr;
@@ -983,8 +1006,11 @@ void LiquidGlassRenderer::update_overlay_styles() noexcept {
         }
         if (pill_) {
             pill_.Fill(make_solid_brush(LiquidGlassPillFillArgb(mode_)));
-            pill_.Stroke(make_solid_brush(kLiquidGlassPillStrokeArgb));
+            pill_.Stroke(make_pill_stroke_brush());
             pill_.StrokeThickness(kLiquidGlassPillStrokeThickness);
+        }
+        if (pillHighlight_) {
+            pillHighlight_.Fill(make_pill_highlight_brush());
         }
         if (hoverHighlight_) {
             hoverHighlight_.Fill(make_solid_brush(LiquidGlassHoverFillArgb(mode_)));
@@ -1073,10 +1099,28 @@ void LiquidGlassRenderer::apply_pill_layout(const PillLayout& layout) noexcept {
         }
         if (!IsUsablePill(layout)) {
             pill_.Visibility(wux::Visibility::Collapsed);
+            if (pillHighlight_) {
+                pillHighlight_.Visibility(wux::Visibility::Collapsed);
+            }
             return;
         }
         apply_rounded_geometry(pill_, layout.left, layout.top, layout.width, layout.height, layout.radius, overlaysInCanvas_);
         pill_.Visibility(wux::Visibility::Visible);
+        if (pillHighlight_) {
+            const PillLayout glow = ComputePillHighlightLayout(layout);
+            if (IsUsablePill(glow)) {
+                apply_rounded_geometry(pillHighlight_,
+                                       glow.left,
+                                       glow.top,
+                                       glow.width,
+                                       glow.height,
+                                       glow.radius,
+                                       overlaysInCanvas_);
+                pillHighlight_.Visibility(wux::Visibility::Visible);
+            } else {
+                pillHighlight_.Visibility(wux::Visibility::Collapsed);
+            }
+        }
     } catch (...) {
     }
 }
@@ -1498,19 +1542,14 @@ bool LiquidGlassRenderer::update_hover_smoothing(double deltaMs) noexcept {
     }
 }
 
-void LiquidGlassRenderer::neutralize_running_indicator(wux::UIElement const& element) noexcept {
+void LiquidGlassRenderer::neutralize_hover_background(wux::UIElement const& element) noexcept {
     try {
         if (!element) {
             return;
         }
-        override_property(element, wux::UIElement::OpacityProperty(), winrt::box_value(0.0));
-    } catch (...) {
-    }
-}
-
-void LiquidGlassRenderer::neutralize_hover_background(wux::UIElement const& element) noexcept {
-    try {
-        if (!element) {
+        const winrt::hstring className = winrt::get_class_name(element);
+        const std::wstring_view classNameView(className.c_str(), className.size());
+        if (IsIconVisualClassName(classNameView)) {
             return;
         }
         const wf::IInspectable transparent = make_solid_brush(0x00000000);
@@ -1530,23 +1569,21 @@ void LiquidGlassRenderer::neutralize_hover_background(wux::UIElement const& elem
     }
 }
 
-bool LiquidGlassRenderer::has_property_override(wux::UIElement const& element,
-                                                wux::DependencyProperty const& property) const noexcept {
-    for (const PropertyOverride& entry : propertyOverrides_) {
-        const wux::UIElement existing = entry.element.get();
-        if (existing && existing == element && entry.property == property) {
-            return true;
-        }
-    }
-    return false;
-}
-
 void LiquidGlassRenderer::override_property(wux::UIElement const& element,
                                             wux::DependencyProperty const& property,
                                             wf::IInspectable const& value) noexcept {
     try {
-        if (!element || !property || has_property_override(element, property)) {
+        if (!element || !property) {
             return;
+        }
+        for (PropertyOverride& entry : propertyOverrides_) {
+            const wux::UIElement existing = entry.element.get();
+            if (existing && existing == element && entry.property == property) {
+                // Re-assert the override on every refresh: Explorer may rewrite
+                // the native background/selection brush when visual states change.
+                element.SetValue(property, value);
+                return;
+            }
         }
         PropertyOverride entry{};
         entry.element = winrt::make_weak(element);
@@ -1598,6 +1635,7 @@ bool LiquidGlassRenderer::measure_buttons(wux::FrameworkElement const& taskbarFr
             double left{0.0};
             double right{0.0};
             bool taskList{false};
+            bool glassHost{false};
             bool activeRunningIndicator{false};
             bool activeCommonState{false};
         };
@@ -1676,12 +1714,12 @@ bool LiquidGlassRenderer::measure_buttons(wux::FrameworkElement const& taskbarFr
                             inspect_button_activity(element,
                                                     candidate.activeRunningIndicator,
                                                     candidate.activeCommonState);
-                            if (IsRunningIndicatorElementName(nameValue)) {
-                                neutralize_running_indicator(element);
-                            }
-                            if (IsTaskListHoverBackgroundName(nameValue)) {
-                                neutralize_hover_background(element);
-                            }
+                        }
+                        if (candidate.glassHost && !IsRunningIndicatorElementName(nameValue) &&
+                            IsTaskListBackgroundElementName(nameValue)) {
+                            // Neutralize only rectangular background/selection layers.
+                            // Icons and RunningIndicator ticks are never touched here.
+                            neutralize_hover_background(element);
                         }
                     } else if (!trayMarker && IsTaskbarButtonClass(name)) {
                         wf::Rect bounds{};
@@ -1689,17 +1727,25 @@ bool LiquidGlassRenderer::measure_buttons(wux::FrameworkElement const& taskbarFr
                             const double left = static_cast<double>(bounds.X);
                             const double right = left + static_cast<double>(bounds.Width);
                             if (IsWithinTaskbarFrame(left, right, frameWidth)) {
-                                candidates.push_back(ButtonCandidate{
-                                    left, right, IsTaskListButtonClass(name), false, false});
+                                const bool taskList = IsTaskListButtonClass(name);
+                                const bool glassHost = IsLiquidGlassButtonHostClass(name);
+                                candidates.push_back(ButtonCandidate{left,
+                                                                     right,
+                                                                     taskList,
+                                                                     glassHost,
+                                                                     false,
+                                                                     false});
                                 buttonIndex = static_cast<int>(candidates.size() - 1);
                                 ButtonCandidate& candidate =
                                     candidates[static_cast<std::size_t>(buttonIndex)];
-                                if (candidate.taskList) {
+                                if (candidate.glassHost) {
                                     attach_button_hover(element);
                                     neutralize_hover_background(element);
-                                    inspect_button_activity(element,
-                                                            candidate.activeRunningIndicator,
-                                                            candidate.activeCommonState);
+                                    if (candidate.taskList) {
+                                        inspect_button_activity(element,
+                                                                candidate.activeRunningIndicator,
+                                                                candidate.activeCommonState);
+                                    }
                                 }
                             }
                         }

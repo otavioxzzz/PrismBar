@@ -172,40 +172,46 @@ public sealed class JsonSchemaTests
             Assert.Contains("BackgroundSource::Backdrop", description, StringComparison.Ordinal);
             Assert.Contains("0% = desfoque puro", description, StringComparison.Ordinal);
             Assert.Contains("RadiusX = RadiusY = Height / 2", description, StringComparison.Ordinal);
-            Assert.Contains("borda externa orgânica de 1.0 px", description, StringComparison.Ordinal);
-            Assert.Contains("StrokeThickness 1.0", description, StringComparison.Ordinal);
-            Assert.Contains("#60FFFFFF", description, StringComparison.Ordinal);
+            Assert.Contains("borda externa orgânica de 1.25 px", description, StringComparison.Ordinal);
+            Assert.Contains("StrokeThickness 1.25", description, StringComparison.Ordinal);
             Assert.Contains("#06FFFFFF", description, StringComparison.Ordinal);
-            Assert.Contains("#30FFFFFF", description, StringComparison.Ordinal);
-            Assert.Contains("#36FFFFFF", description, StringComparison.Ordinal);
-            Assert.Contains("transparente em 35%", description, StringComparison.Ordinal);
-            Assert.Contains("#1AFFFFFF", description, StringComparison.Ordinal);
+            Assert.Contains("lente convexa interna (#42FFFFFF no topo até #00FFFFFF)", description, StringComparison.Ordinal);
             Assert.Contains("bisel interno sutil de 0.6 px", description, StringComparison.Ordinal);
             Assert.Contains("BackgroundStroke", description, StringComparison.Ordinal);
             Assert.Contains("#38000000", description, StringComparison.Ordinal);
             Assert.Contains("#85FFFFFF", description, StringComparison.Ordinal);
-            Assert.Contains("#2CFFFFFF", description, StringComparison.Ordinal);
-            Assert.Contains("0.75 px", description, StringComparison.Ordinal);
+            Assert.Contains("#2AFFFFFF", description, StringComparison.Ordinal);
+            Assert.Contains("#18000000", description, StringComparison.Ordinal);
+            Assert.Contains("#B8FFFFFF", description, StringComparison.Ordinal);
+            Assert.Contains("#38FFFFFF", description, StringComparison.Ordinal);
+            Assert.Contains("#75FFFFFF", description, StringComparison.Ordinal);
+            Assert.Contains("1.15 px", description, StringComparison.Ordinal);
+            Assert.Contains("brilho interno superior #30FFFFFF", description, StringComparison.Ordinal);
             Assert.Contains("DropShadow", description, StringComparison.Ordinal);
             Assert.Contains("ThemeShadow", description, StringComparison.Ordinal);
             Assert.Contains("Translation(0, 0, 16)", description, StringComparison.Ordinal);
             Assert.Contains("reflexo especular", description, StringComparison.Ordinal);
             Assert.Contains("TaskListButton", description, StringComparison.Ordinal);
+            Assert.Contains("ExperienceToggleButton", description, StringComparison.Ordinal);
             Assert.Contains("mola de ~220 ms", description, StringComparison.Ordinal);
             Assert.Contains("expansão de 2 px", description, StringComparison.Ordinal);
-            Assert.Contains("RunningIndicator", description, StringComparison.Ordinal);
+            Assert.Contains("RunningIndicator permanecem visíveis", description, StringComparison.Ordinal);
             Assert.Contains("bandeja/relógio", description, StringComparison.Ordinal);
-            Assert.Contains("Height = ParentHeight - 8", description, StringComparison.Ordinal);
+            Assert.Contains("Height = ParentHeight - 4", description, StringComparison.Ordinal);
         }
 
         Assert.Contains("TintOpacity 0.00 a 0.06", lightDescription, StringComparison.Ordinal);
         Assert.Contains("TintLuminosityOpacity 0.00 a 0.15", lightDescription, StringComparison.Ordinal);
         Assert.Contains("#FFFFFF", lightDescription, StringComparison.Ordinal);
-        Assert.Contains("#2AFFFFFF", lightDescription, StringComparison.Ordinal);
+        Assert.Contains("#A8FFFFFF", lightDescription, StringComparison.Ordinal);
+        Assert.Contains("#65FFFFFF", lightDescription, StringComparison.Ordinal);
+        Assert.Contains("Pílula de cristal interna (#42FFFFFF", lightDescription, StringComparison.Ordinal);
         Assert.Contains("TintOpacity 0.00 a 0.14", darkDescription, StringComparison.Ordinal);
         Assert.Contains("TintLuminosityOpacity 0.00 a 0.18", darkDescription, StringComparison.Ordinal);
         Assert.Contains("#0B0E14", darkDescription, StringComparison.Ordinal);
-        Assert.Contains("#1CFFFFFF", darkDescription, StringComparison.Ordinal);
+        Assert.Contains("#78FFFFFF", darkDescription, StringComparison.Ordinal);
+        Assert.Contains("#45FFFFFF", darkDescription, StringComparison.Ordinal);
+        Assert.Contains("Pílula de cristal interna (#2EFFFFFF", darkDescription, StringComparison.Ordinal);
     }
 
     [Fact]

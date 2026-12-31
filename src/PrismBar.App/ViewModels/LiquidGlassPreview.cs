@@ -9,9 +9,9 @@ namespace PrismBar.App.ViewModels;
 /// Managed preview mirror of the Liquid Glass recipes in
 /// <c>src/PrismBar.Core/xaml_tap/xaml_tap_protocol.h</c> and
 /// <c>liquid_glass_layout.h</c>. Used by the mode tiles and by the live
-/// preview capsule in AppearancePage (ultra-transparent body, organic 1 px rim,
-/// internal convex lens, subtle 0.6 px bevel, specular pointer reflection,
-/// spring-driven pill and secondary tray capsule).
+/// preview capsule in AppearancePage (ultra-transparent body, 1.25 px organic
+/// rim, internal convex lens, subtle 0.6 px bevel, specular pointer reflection,
+/// spring-driven crystal pill and secondary tray capsule).
 /// </summary>
 internal static class LiquidGlassPreview
 {
@@ -19,22 +19,29 @@ internal static class LiquidGlassPreview
     public const double LightTintLuminosityOpacityScale = 0.15;
     public const double DarkTintOpacityScale = 0.14;
     public const double DarkTintLuminosityOpacityScale = 0.18;
-    public const double SpecularStrokeThickness = 1.0;
+    public const double SpecularStrokeThickness = 1.25;
     public const double InnerBevelInset = 1.8;
     public const double InnerBevelStrokeThickness = 0.6;
-    public const double PillStrokeThickness = 0.75;
+    public const double PillStrokeThickness = 1.15;
+    public const double PillHighlightInset = 1.15;
     public const double ElevationZ = 16.0;
 
-    public const byte PillFillAlphaLight = 0x2A;
-    public const byte PillFillAlphaDark = 0x1C;
-    public const byte PillStrokeAlpha = 0x2C;
-    public const byte SpecularTopAlpha = 0x60;
+    public const byte PillFillAlphaLight = 0x42;
+    public const byte PillFillAlphaDark = 0x2E;
+    public const byte PillStrokeTopAlpha = 0xB8;
+    public const byte PillStrokeMidAlpha = 0x38;
+    public const byte PillStrokeBaseAlpha = 0x75;
+    public const byte PillHighlightTopAlpha = 0x30;
+    public const byte SpecularLightTopAlpha = 0xA8;
+    public const byte SpecularLightBaseAlpha = 0x65;
+    public const byte SpecularDarkTopAlpha = 0x78;
+    public const byte SpecularDarkBaseAlpha = 0x45;
     public const byte SpecularSideAlpha = 0x06;
-    public const byte SpecularBaseAlpha = 0x30;
+    public const byte ConvexLensTopAlpha = 0x42;
     public const byte PointerHighlightPeakAlpha = 0x66;
 
     private static readonly double[] SpecularOffsets = [0.00, 0.50, 1.00];
-    private static readonly double[] ConvexLensOffsets = [0.00, 0.35, 1.00];
+    private static readonly double[] ConvexLensOffsets = [0.00, 1.00];
     private static readonly double[] BevelOffsets = [0.00, 0.50, 1.00];
 
     private static readonly Color InnerBevelShadowColor = ColorHex.FromArgb(0x38, 0x00, 0x00, 0x00);
@@ -43,11 +50,11 @@ internal static class LiquidGlassPreview
     private static readonly Color InnerBevelTopShineColor = ColorHex.FromArgb(0x2A, 0xFF, 0xFF, 0xFF);
     private static readonly Color InnerBevelMidColor = ColorHex.FromArgb(0x00, 0xFF, 0xFF, 0xFF);
     private static readonly Color InnerBevelBottomShadowColor = ColorHex.FromArgb(0x18, 0x00, 0x00, 0x00);
-    private static readonly Color PillStrokeColor = ColorHex.FromArgb(PillStrokeAlpha, 0xFF, 0xFF, 0xFF);
 
     /// <summary>
     /// Organic outer rim alpha at a normalized vertical position, scaled by the
-    /// specular intensity (0..1): #60FFFFFF top, #06FFFFFF sides, #30FFFFFF base.
+    /// specular intensity (0..1). Light: #A8FFFFFF top / #06FFFFFF sides /
+    /// #65FFFFFF base; Dark: #78FFFFFF top / #06FFFFFF sides / #45FFFFFF base.
     /// </summary>
     public static double SpecularAlpha(string modeId, double position, double intensity = 1.0)
     {
@@ -58,18 +65,19 @@ internal static class LiquidGlassPreview
 
         var t = double.IsFinite(position) ? Math.Clamp(position, 0.0, 1.0) : 0.0;
         var scale = double.IsFinite(intensity) ? Math.Clamp(intensity, 0.0, 1.0) : 1.0;
+        var dark = string.Equals(modeId, PrismModeIds.LiquidGlassDark, StringComparison.Ordinal);
         double[] alphas =
         [
-            SpecularTopAlpha / 255.0,
+            (dark ? SpecularDarkTopAlpha : SpecularLightTopAlpha) / 255.0,
             SpecularSideAlpha / 255.0,
-            SpecularBaseAlpha / 255.0,
+            (dark ? SpecularDarkBaseAlpha : SpecularLightBaseAlpha) / 255.0,
         ];
         return SampleStops(SpecularOffsets, alphas, t) * scale;
     }
 
     /// <summary>
-    /// Outer capsule organic rim: vertical gradient with #60FFFFFF at the top,
-    /// #06FFFFFF on the sides and #30FFFFFF at the base, scaled by intensity.
+    /// Outer capsule organic rim: vertical gradient with the mode-specific top
+    /// and base stops, #06FFFFFF sides, scaled by intensity.
     /// </summary>
     public static Brush CreateSpecularBrush(string modeId, double intensity = 1.0)
     {
@@ -93,17 +101,16 @@ internal static class LiquidGlassPreview
     }
 
     /// <summary>
-    /// Internal convex lens gradient: #36FFFFFF at the top, transparent by 0.35
-    /// and #1AFFFFFF at the base, scaled by the specular intensity.
+    /// Internal convex lens gradient: #42FFFFFF at the top smoothing to
+    /// #00FFFFFF at the base, scaled by the specular intensity.
     /// </summary>
     public static Brush CreateConvexLensBrush(double intensity = 1.0)
     {
         var scale = double.IsFinite(intensity) ? Math.Clamp(intensity, 0.0, 1.0) : 1.0;
         byte[] alphas =
         [
-            ScaleAlpha(0x36, scale),
+            ScaleAlpha(ConvexLensTopAlpha, scale),
             ScaleAlpha(0x00, scale),
-            ScaleAlpha(0x1A, scale),
         ];
         var brush = new LinearGradientBrush
         {
@@ -218,7 +225,55 @@ internal static class LiquidGlassPreview
     public static Brush CreatePillFillBrush(string modeId) =>
         new SolidColorBrush(CreatePillFillColor(modeId));
 
-    public static Brush CreatePillStrokeBrush() => new SolidColorBrush(PillStrokeColor);
+    /// <summary>
+    /// Active pill border: vertical specular gradient with #B8FFFFFF at the top,
+    /// #38FFFFFF in the middle and #75FFFFFF at the base.
+    /// </summary>
+    public static Brush CreatePillStrokeBrush()
+    {
+        byte[] alphas = [PillStrokeTopAlpha, PillStrokeMidAlpha, PillStrokeBaseAlpha];
+        var brush = new LinearGradientBrush
+        {
+            StartPoint = new Point(0.0, 0.0),
+            EndPoint = new Point(0.0, 1.0),
+        };
+
+        for (var index = 0; index < SpecularOffsets.Length; index++)
+        {
+            brush.GradientStops.Add(new GradientStop
+            {
+                Offset = SpecularOffsets[index],
+                Color = ColorHex.FromArgb(alphas[index], 0xFF, 0xFF, 0xFF),
+            });
+        }
+
+        return brush;
+    }
+
+    /// <summary>
+    /// Subtle inner top glow for the active pill: #30FFFFFF at the top fading
+    /// to #00FFFFFF by the vertical midpoint.
+    /// </summary>
+    public static Brush CreatePillHighlightBrush()
+    {
+        byte[] alphas = [PillHighlightTopAlpha, 0x00, 0x00];
+        var brush = new LinearGradientBrush
+        {
+            StartPoint = new Point(0.0, 0.0),
+            EndPoint = new Point(0.0, 1.0),
+        };
+
+        for (var index = 0; index < SpecularOffsets.Length; index++)
+        {
+            brush.GradientStops.Add(new GradientStop
+            {
+                Offset = SpecularOffsets[index],
+                Color = ColorHex.FromArgb(alphas[index], 0xFF, 0xFF, 0xFF),
+            });
+        }
+
+        return brush;
+    }
 
     public static Brush CreateHoverFillBrush(string modeId)
     {

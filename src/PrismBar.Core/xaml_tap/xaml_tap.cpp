@@ -8,13 +8,14 @@
 // progressive colored matte with no stroke, Acrylic = crystalline glass with a
 // 1px illuminated top stroke), renders the optical Liquid Glass capsule for
 // liquid-glass-light/liquid-glass-dark (ultra-transparent floating capsule
-// with a 1.0 px vertical organic rim scaled by specular intensity, convex lens
+// with a 1.25 px vertical organic rim scaled by specular intensity, convex lens
 // overlay, 0.6 px inner bevel, composition DropShadow with ThemeShadow
-// fallback, pointer-tracked specular reflection, spring-driven active glass
-// pill (~220 ms, +2 px while moving), secondary tray/clock capsule, native
-// RunningIndicator/hover artifact cleanup, and a foreground WinEvent hook that
-// only schedules refreshes), and temporarily blocks Explorer's own
-// SetWindowCompositionAttribute calls while an effect is active.
+// fallback, pointer-tracked specular reflection, spring-driven active crystal
+// pill (~220 ms, +2 px while moving), secondary tray/clock capsule,
+// neutralization of native square TaskListButton/ExperienceToggleButton
+// backgrounds while keeping RunningIndicator ticks visible, and a foreground
+// WinEvent hook that only schedules refreshes), and temporarily blocks
+// Explorer's own SetWindowCompositionAttribute calls while an effect is active.
 //
 // Design notes are based on the public XAML Diagnostics TAP pattern (notably
 // TranslucentTB and ClearBar, MIT). Every WinRT/XAML entry point is guarded with

@@ -30,25 +30,28 @@ inline constexpr UINT kLiquidGlassAnimationTimerMs = 15u;
 ///  - Ultra-transparent body: AcrylicBrush(BackgroundSource::Backdrop) with a
 ///    minimal tint scaled from zero by the opacity slider (Light: #FFFFFF,
 ///    Dark: #0B0E14) so the wallpaper stays vivid.
-///  - Organic 1.0 px outer rim on BackgroundFill: vertical LinearGradientBrush
-///    (#60FFFFFF top, #06FFFFFF sides, #30FFFFFF base) scaled by the user's
-///    specular intensity, with an internal convex-lens gradient overlay
-///    (#36FFFFFF top, transparent at 0.35, #1AFFFFFF base) and a subtle
-///    composition DropShadow on a sibling SpriteVisual when supported (with a
-///    guarded ThemeShadow fallback).
+///  - Organic 1.25 px outer rim on BackgroundFill: vertical LinearGradientBrush
+///    (light #A8FFFFFF top / #65FFFFFF base, dark #78FFFFFF top / #45FFFFFF
+///    base, #06FFFFFF sides) scaled by the user's specular intensity, with an
+///    internal convex-lens gradient overlay (#42FFFFFF top smoothing to
+///    #00FFFFFF) and a subtle composition DropShadow on a sibling SpriteVisual
+///    when supported (with a guarded ThemeShadow fallback).
 ///  - Subtle 0.6 px inner bevel on BackgroundStroke nested 1.8 px inside the
 ///    outer capsule with the inverted refraction stroke and vertical fill.
 ///  - Pointer specular reflection: the TaskbarFrame pointer position drives a
 ///    smoothly interpolated horizontal luminous highlight inside the capsule.
-///  - Inner glass pill on the focused taskbar app (#2AFFFFFF Light / #1CFFFFFF
-///    Dark, #2CFFFFFF 0.75 px border) that slides with a slightly overshooting
-///    spring (~220 ms) and expands by 2 px while moving between apps.
+///  - Inner crystal pill on the focused taskbar app (#42FFFFFF Light /
+///    #2EFFFFFF Dark, 1.15 px specular gradient border #B8FFFFFF/#38FFFFFF/
+///    #75FFFFFF plus a subtle top inner glow) that slides with a slightly
+///    overshooting spring (~220 ms) and expands by 2 px while moving between
+///    apps.
 ///  - Secondary floating tray capsule wrapping the system tray/clock markers
 ///    with the same material, rim and convex lens when enabled.
-///  - Native artifact cleanup: RunningIndicator ticks are hidden and the
-///    native square hover/selection backgrounds of TaskListButton elements are
-///    neutralized, replaced by an injected soft translucent hover highlight on
-///    PointerEntered/PointerExited.
+///  - Native artifact cleanup: the native square hover/selection backgrounds
+///    of TaskListButton and ExperienceToggleButton elements are neutralized
+///    (backgrounds/borders set transparent, restoring originals later), while
+///    icons and RunningIndicator ticks remain visible. A soft translucent hover
+///    highlight is injected on PointerEntered/PointerExited.
 ///
 /// Every WinRT/XAML access is wrapped in try/catch and fails closed. Every
 /// modified or injected property is captured and restored exactly by
@@ -154,8 +157,8 @@ private:
                                        double& trayLeft,
                                        double& trayRight) noexcept;
 
-    /// Injected element management (lens, pointer highlight, tray capsule, pill
-    /// and hover highlight) anchored after the tracked background shapes.
+    /// Injected element management (lens, pointer highlight, tray capsule, pill,
+    /// pill glow and hover highlight) anchored after the tracked background shapes.
     bool ensure_overlays(winrt::Windows::UI::Xaml::Shapes::Shape const& reference) noexcept;
     void remove_overlays() noexcept;
     void update_overlay_styles() noexcept;
@@ -180,18 +183,16 @@ private:
     void on_frame_pointer_exited() noexcept;
     bool update_pointer_smoothing(double deltaMs) noexcept;
 
-    /// Per-button hover event tokens and artifact overrides for TaskListButton.
+    /// Per-button hover event tokens and artifact overrides for TaskListButton
+    /// and ExperienceToggleButton.
     void attach_button_hover(winrt::Windows::UI::Xaml::UIElement const& button) noexcept;
     void release_button_hover() noexcept;
     void on_button_pointer_entered(winrt::Windows::UI::Xaml::UIElement const& button) noexcept;
     void on_button_pointer_exited(winrt::Windows::UI::Xaml::UIElement const& button) noexcept;
     bool update_hover_smoothing(double deltaMs) noexcept;
 
-    void neutralize_running_indicator(winrt::Windows::UI::Xaml::UIElement const& element) noexcept;
     void neutralize_hover_background(winrt::Windows::UI::Xaml::UIElement const& element) noexcept;
     void restore_artifacts() noexcept;
-    bool has_property_override(winrt::Windows::UI::Xaml::UIElement const& element,
-                               winrt::Windows::UI::Xaml::DependencyProperty const& property) const noexcept;
     void override_property(winrt::Windows::UI::Xaml::UIElement const& element,
                            winrt::Windows::UI::Xaml::DependencyProperty const& property,
                            winrt::Windows::Foundation::IInspectable const& value) noexcept;
@@ -207,6 +208,7 @@ private:
     winrt::Windows::UI::Xaml::Shapes::Rectangle lens_{nullptr};
     winrt::Windows::UI::Xaml::Shapes::Rectangle pointer_{nullptr};
     winrt::Windows::UI::Xaml::Shapes::Rectangle pill_{nullptr};
+    winrt::Windows::UI::Xaml::Shapes::Rectangle pillHighlight_{nullptr};
     winrt::Windows::UI::Xaml::Shapes::Rectangle hoverHighlight_{nullptr};
     winrt::Windows::UI::Xaml::Shapes::Rectangle trayOuter_{nullptr};
     winrt::Windows::UI::Xaml::Shapes::Rectangle trayBevel_{nullptr};

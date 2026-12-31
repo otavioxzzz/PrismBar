@@ -115,7 +115,7 @@ public sealed partial class AppearancePage : Page
             PreviewCapsuleOuter.BorderThickness = new Thickness(LiquidGlassPreview.SpecularStrokeThickness);
             PreviewCapsuleOuter.CornerRadius = new CornerRadius(LiquidGlassCapsuleRadius);
 
-            // Internal convex lens: #36FFFFFF top, transparent at 0.35, #1AFFFFFF base.
+            // Internal convex lens: #42FFFFFF top smoothing to #00FFFFFF.
             PreviewCapsuleLens.Background = LiquidGlassPreview.CreateConvexLensBrush(intensity);
             PreviewCapsuleLens.Margin = new Thickness(LiquidGlassPreview.InnerBevelInset);
             PreviewCapsuleLens.CornerRadius = new CornerRadius(LiquidGlassCapsuleRadius - LiquidGlassPreview.InnerBevelInset);
@@ -132,11 +132,14 @@ public sealed partial class AppearancePage : Page
             PreviewCapsuleBevel.Margin = new Thickness(LiquidGlassPreview.InnerBevelInset);
             PreviewCapsuleBevel.CornerRadius = new CornerRadius(LiquidGlassCapsuleRadius - LiquidGlassPreview.InnerBevelInset);
 
-            // Inner glass pill around the active (first) icon.
+            // Inner crystal pill around the active (first) icon.
             PreviewActivePill.Background = LiquidGlassPreview.CreatePillFillBrush(mode);
             PreviewActivePill.BorderBrush = LiquidGlassPreview.CreatePillStrokeBrush();
             PreviewActivePill.BorderThickness = new Thickness(LiquidGlassPreview.PillStrokeThickness);
             PreviewActivePill.CornerRadius = new CornerRadius(PreviewActivePill.Height / 2.0);
+            PreviewActivePillGlow.Background = LiquidGlassPreview.CreatePillHighlightBrush();
+            PreviewActivePillGlow.CornerRadius = new CornerRadius(
+                Math.Max(0.0, (PreviewActivePill.Height / 2.0) - LiquidGlassPreview.PillHighlightInset));
             PreviewActivePill.Visibility = Visibility.Visible;
 
             PreviewCapsuleOuter.Shadow = new ThemeShadow();
@@ -172,6 +175,7 @@ public sealed partial class AppearancePage : Page
         PreviewActivePill.Background = new SolidColorBrush(TransparentColor);
         PreviewActivePill.BorderBrush = new SolidColorBrush(TransparentColor);
         PreviewActivePill.BorderThickness = new Thickness(0);
+        PreviewActivePillGlow.Background = new SolidColorBrush(TransparentColor);
         PreviewActivePill.Visibility = Visibility.Collapsed;
         PreviewCapsuleOuter.Shadow = null;
         PreviewCapsuleOuter.Translation = Vector3.Zero;
