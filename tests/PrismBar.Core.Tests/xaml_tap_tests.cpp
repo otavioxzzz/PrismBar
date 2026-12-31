@@ -697,6 +697,108 @@ TEST_CASE("Taskbar class rules classify center buttons and system tray markers")
     REQUIRE_FALSE(IsTaskListBackgroundElementName(L"BackgroundText"));
 }
 
+TEST_CASE("Liquid Glass background plate rules cover deep button descendants") {
+    REQUIRE(IsTaskListBackgroundElementName(L"FocusVisual"));
+    REQUIRE(IsTaskListBackgroundElementName(L"HighlightPlate"));
+    REQUIRE(IsTaskListBackgroundElementName(L"HoverFill"));
+    REQUIRE(IsTaskListBackgroundElementName(L"SelectionStroke"));
+    REQUIRE_FALSE(IsTaskListBackgroundElementName(L"IconFill"));
+    REQUIRE_FALSE(IsTaskListBackgroundElementName(L"RunningIndicatorFill"));
+    REQUIRE_FALSE(IsTaskListBackgroundElementName(L"ContentSelection"));
+    REQUIRE(IsBackgroundPlateExcludedName(L"RunningIndicator"));
+    REQUIRE(IsBackgroundPlateExcludedName(L"IconContainer"));
+    REQUIRE_FALSE(IsBackgroundPlateExcludedName(L""));
+
+    REQUIRE(IsBackgroundPlateContentClass(L"Windows.UI.Xaml.Controls.Image"));
+    REQUIRE(IsBackgroundPlateContentClass(L"Windows.UI.Xaml.Controls.IconSourceElement"));
+    REQUIRE(IsBackgroundPlateContentClass(L"Windows.UI.Xaml.Controls.ContentPresenter"));
+    REQUIRE(IsBackgroundPlateContentClass(L"Windows.UI.Xaml.Controls.TextBlock"));
+    REQUIRE_FALSE(IsBackgroundPlateContentClass(L"Windows.UI.Xaml.Controls.Border"));
+    REQUIRE_FALSE(IsBackgroundPlateContentClass(L"Windows.UI.Xaml.Shapes.Rectangle"));
+    REQUIRE_FALSE(IsBackgroundPlateContentClass(L"Windows.UI.Xaml.Controls.Grid"));
+
+    REQUIRE(IsBackgroundPlateElementClass(L"Windows.UI.Xaml.Controls.Border"));
+    REQUIRE(IsBackgroundPlateElementClass(L"Windows.UI.Xaml.Shapes.Rectangle"));
+    REQUIRE(IsBackgroundPlateElementClass(L"Windows.UI.Xaml.Controls.Grid"));
+    REQUIRE_FALSE(IsBackgroundPlateElementClass(L"Windows.UI.Xaml.Controls.Image"));
+
+    // Named plates are detected even before layout gives them dimensions.
+    REQUIRE(IsBackgroundPlateCandidate(L"Windows.UI.Xaml.Controls.Border",
+                                       L"BackgroundElement",
+                                       0.0,
+                                       0.0,
+                                       40.0,
+                                       40.0));
+    REQUIRE(IsBackgroundPlateCandidate(L"Windows.UI.Xaml.Shapes.Rectangle",
+                                       L"SelectionHighlight",
+                                       36.0,
+                                       36.0,
+                                       40.0,
+                                       40.0));
+    REQUIRE(IsBackgroundPlateCandidate(L"Windows.UI.Xaml.Controls.Grid",
+                                       L"FocusPlate",
+                                       40.0,
+                                       40.0,
+                                       40.0,
+                                       40.0));
+    // Unnamed Border/Rectangle near the button footprint are plates; generic
+    // Grid layout roots and small icon rectangles are not.
+    REQUIRE(IsBackgroundPlateCandidate(L"Windows.UI.Xaml.Controls.Border",
+                                       L"",
+                                       40.0,
+                                       40.0,
+                                       40.0,
+                                       40.0));
+    REQUIRE(IsBackgroundPlateCandidate(L"Windows.UI.Xaml.Shapes.Rectangle",
+                                       L"",
+                                       36.0,
+                                       36.0,
+                                       40.0,
+                                       40.0));
+    REQUIRE_FALSE(IsBackgroundPlateCandidate(L"Windows.UI.Xaml.Controls.Grid",
+                                             L"RootGrid",
+                                             40.0,
+                                             40.0,
+                                             40.0,
+                                             40.0));
+    REQUIRE_FALSE(IsBackgroundPlateCandidate(L"Windows.UI.Xaml.Shapes.Rectangle",
+                                             L"",
+                                             16.0,
+                                             16.0,
+                                             40.0,
+                                             40.0));
+    REQUIRE_FALSE(IsBackgroundPlateCandidate(L"Windows.UI.Xaml.Controls.Border",
+                                             L"RunningIndicator",
+                                             40.0,
+                                             40.0,
+                                             40.0,
+                                             40.0));
+    REQUIRE_FALSE(IsBackgroundPlateCandidate(L"Windows.UI.Xaml.Controls.Image",
+                                             L"AppIcon",
+                                             40.0,
+                                             40.0,
+                                             40.0,
+                                             40.0));
+    REQUIRE_FALSE(IsBackgroundPlateCandidate(L"Windows.UI.Xaml.Controls.ContentPresenter",
+                                             L"ContentPresenter",
+                                             40.0,
+                                             40.0,
+                                             40.0,
+                                             40.0));
+    REQUIRE_FALSE(IsBackgroundPlateCandidate(L"Windows.UI.Xaml.Controls.TextBlock",
+                                             L"",
+                                             40.0,
+                                             40.0,
+                                             40.0,
+                                             40.0));
+    REQUIRE_FALSE(IsBackgroundPlateCandidate(L"Windows.UI.Xaml.Controls.Border",
+                                             L"IconContainer",
+                                             40.0,
+                                             40.0,
+                                             40.0,
+                                             40.0));
+}
+
 TEST_CASE("Tap reply encodes protocol version, tracked count and flags") {
     const DWORD_PTR available = MakeReply(3, true, false);
     REQUIRE(ReplyVersion(available) == kProtocolVersion);

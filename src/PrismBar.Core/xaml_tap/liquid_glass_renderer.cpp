@@ -27,6 +27,8 @@ namespace wfn = winrt::Windows::Foundation::Numerics;
 constexpr double kLayoutEpsilon = 0.25;
 constexpr double kPointerHalfWidth = 0.24;
 constexpr double kHoverFadeTauMs = 65.0;
+constexpr int kButtonSubtreeMaxDepth = 32;
+constexpr std::size_t kButtonSubtreeMaxVisited = 512;
 
 bool is_unset(wf::IInspectable const& value) {
     return !value || value == wux::DependencyProperty::UnsetValue();
@@ -391,6 +393,7 @@ bool LiquidGlassRenderer::refresh_layout(HWND controlWindow,
         if (!taskbarFrame) {
             return false;
         }
+        reassert_artifacts();
         (void)ensure_pointer_hooks(taskbarFrame);
         const double parentWidth = taskbarFrame.ActualWidth();
         const double parentHeight = taskbarFrame.ActualHeight();
@@ -1549,7 +1552,7 @@ void LiquidGlassRenderer::neutralize_hover_background(wux::UIElement const& elem
         }
         const winrt::hstring className = winrt::get_class_name(element);
         const std::wstring_view classNameView(className.c_str(), className.size());
-        if (IsIconVisualClassName(classNameView)) {
+        if (IsBackgroundPlateContentClass(classNameView)) {
             return;
         }
         const wf::IInspectable transparent = make_solid_brush(0x00000000);
@@ -1569,6 +1572,149 @@ void LiquidGlassRenderer::neutralize_hover_background(wux::UIElement const& elem
     }
 }
 
+void LiquidGlassRenderer::neutralize_button_focus_visuals(
+    wux::FrameworkElement const& button) noexcept {
+    try {
+        if (!button) {
+            return;
+        }
+        const wf::IInspectable zeroThickness =
+            winrt::box_value(wux::Thickness{0.0f, 0.0f, 0.0f, 0.0f});
+        override_property(button,
+                          wux::FrameworkElement::FocusVisualPrimaryThicknessProperty(),
+                          zeroThickness);
+        override_property(button,
+                          wux::FrameworkElement::FocusVisualSecondaryThicknessProperty(),
+                          zeroThickness);
+    } catch (...) {
+    }
+}
+
+void LiquidGlassRenderer::neutralize_background_plate(wux::UIElement const& element,
+                                                      bool hide_with_opacity) noexcept {
+    try {
+        if (!element) {
+            return;
+        }
+        const winrt::hstring className = winrt::get_class_name(element);
+        const std::wstring_view classNameView(className.c_str(), className.size());
+        if (IsBackgroundPlateContentClass(classNameView)) {
+            return;
+        }
+        // Keep the transparent brush overrides as a second guard for visual
+        // states that repaint Background/Fill, then hide the plate completely
+        // with Opacity = 0 (and BorderThickness = 0 for Border).
+        neutralize_hover_background(element);
+        if (hide_with_opacity) {
+            if (const auto frameworkElement = element.try_as<wux::FrameworkElement>()) {
+                override_property(frameworkElement,
+                                  wux::UIElement::OpacityProperty(),
+                                  winrt::box_value(0.0));
+            }
+        }
+        if (const auto border = element.try_as<wuxc::Border>()) {
+            override_property(border,
+                              wuxc::Border::BorderThicknessProperty(),
+                              winrt::box_value(wux::Thickness{0.0f, 0.0f, 0.0f, 0.0f}));
+        }
+    } catch (...) {
+    }
+}
+
+bool LiquidGlassRenderer::inspect_button_descendants(wux::DependencyObject const& node,
+                                                     int depth,
+                                                     std::size_t& visited,
+                                                     double buttonWidth,
+                                                     double buttonHeight) noexcept {
+    bool containsContent = false;
+    try {
+        if (!node || depth >= kButtonSubtreeMaxDepth ||
+            visited >= kButtonSubtreeMaxVisited) {
+            return false;
+        }
+        const std::uint32_t childCount = wuxm::VisualTreeHelper::GetChildrenCount(node);
+        for (std::uint32_t index = 0; index < childCount; ++index) {
+            if (visited >= kButtonSubtreeMaxVisited) {
+                break;
+            }
+            ++visited;
+            try {
+                const wux::DependencyObject child = wuxm::VisualTreeHelper::GetChild(node, index);
+                if (!child) {
+                    continue;
+                }
+                const winrt::hstring className = winrt::get_class_name(child);
+                const std::wstring_view classView(className.c_str(), className.size());
+                const auto element = child.try_as<wux::FrameworkElement>();
+                winrt::hstring elementName;
+                std::wstring_view nameView;
+                if (element) {
+                    elementName = element.Name();
+                    nameView = std::wstring_view(elementName.c_str(), elementName.size());
+                }
+                if (IsBackgroundPlateContentClass(classView) ||
+                    IsRunningIndicatorElementName(nameView)) {
+                    containsContent = true;
+                    // Icons, glyphs, text and running indicators stay visible;
+                    // never descend into their visual subtree.
+                    continue;
+                }
+                const bool childHasContent = inspect_button_descendants(child,
+                                                                        depth + 1,
+                                                                        visited,
+                                                                        buttonWidth,
+                                                                        buttonHeight);
+                if (childHasContent) {
+                    containsContent = true;
+                }
+                if (!element) {
+                    continue;
+                }
+                double width = 0.0;
+                double height = 0.0;
+                try {
+                    width = element.ActualWidth();
+                    height = element.ActualHeight();
+                } catch (...) {
+                    width = 0.0;
+                    height = 0.0;
+                }
+                if (IsBackgroundPlateCandidate(classView,
+                                               nameView,
+                                               width,
+                                               height,
+                                               buttonWidth,
+                                               buttonHeight)) {
+                    // Containers that also wrap icons/content only lose their
+                    // own plate brushes so the icon stays visible.
+                    neutralize_background_plate(element, !childHasContent);
+                }
+            } catch (...) {
+                // Skip nodes that cannot be inspected and keep scanning siblings.
+            }
+        }
+    } catch (...) {
+    }
+    return containsContent;
+}
+
+void LiquidGlassRenderer::inspect_button_subtree(wux::FrameworkElement const& button) noexcept {
+    try {
+        if (!button) {
+            return;
+        }
+        const double buttonWidth = button.ActualWidth();
+        const double buttonHeight = button.ActualHeight();
+        std::size_t visited = 0;
+        (void)inspect_button_descendants(button,
+                                         0,
+                                         visited,
+                                         buttonWidth,
+                                         buttonHeight);
+    } catch (...) {
+    }
+}
+
 void LiquidGlassRenderer::override_property(wux::UIElement const& element,
                                             wux::DependencyProperty const& property,
                                             wf::IInspectable const& value) noexcept {
@@ -1581,6 +1727,7 @@ void LiquidGlassRenderer::override_property(wux::UIElement const& element,
             if (existing && existing == element && entry.property == property) {
                 // Re-assert the override on every refresh: Explorer may rewrite
                 // the native background/selection brush when visual states change.
+                entry.applied = value;
                 element.SetValue(property, value);
                 return;
             }
@@ -1589,9 +1736,22 @@ void LiquidGlassRenderer::override_property(wux::UIElement const& element,
         entry.element = winrt::make_weak(element);
         entry.property = property;
         entry.saved = element.ReadLocalValue(property);
+        entry.applied = value;
         propertyOverrides_.push_back(std::move(entry));
         element.SetValue(property, value);
     } catch (...) {
+    }
+}
+
+void LiquidGlassRenderer::reassert_artifacts() noexcept {
+    for (PropertyOverride& entry : propertyOverrides_) {
+        try {
+            const wux::UIElement element = entry.element.get();
+            if (element && entry.property && entry.applied) {
+                element.SetValue(entry.property, entry.applied);
+            }
+        } catch (...) {
+        }
     }
 }
 
@@ -1715,12 +1875,6 @@ bool LiquidGlassRenderer::measure_buttons(wux::FrameworkElement const& taskbarFr
                                                     candidate.activeRunningIndicator,
                                                     candidate.activeCommonState);
                         }
-                        if (candidate.glassHost && !IsRunningIndicatorElementName(nameValue) &&
-                            IsTaskListBackgroundElementName(nameValue)) {
-                            // Neutralize only rectangular background/selection layers.
-                            // Icons and RunningIndicator ticks are never touched here.
-                            neutralize_hover_background(element);
-                        }
                     } else if (!trayMarker && IsTaskbarButtonClass(name)) {
                         wf::Rect bounds{};
                         if (measure_bounds(element, bounds)) {
@@ -1741,6 +1895,8 @@ bool LiquidGlassRenderer::measure_buttons(wux::FrameworkElement const& taskbarFr
                                 if (candidate.glassHost) {
                                     attach_button_hover(element);
                                     neutralize_hover_background(element);
+                                    neutralize_button_focus_visuals(element);
+                                    inspect_button_subtree(element);
                                     if (candidate.taskList) {
                                         inspect_button_activity(element,
                                                                 candidate.activeRunningIndicator,

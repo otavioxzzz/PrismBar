@@ -149,24 +149,122 @@ inline bool IsRunningIndicatorElementName(std::wstring_view name) noexcept {
     return !name.empty() && ContainsIgnoreCase(name, L"RunningIndicator");
 }
 
+/// Names that belong to icons, text, content presenters or running indicators
+/// and must never be hidden as background artifacts.
+inline bool IsBackgroundPlateExcludedName(std::wstring_view name) noexcept {
+    if (IsRunningIndicatorElementName(name)) {
+        return true;
+    }
+    return ContainsIgnoreCase(name, L"Icon") ||
+           ContainsIgnoreCase(name, L"Image") ||
+           ContainsIgnoreCase(name, L"Glyph") ||
+           ContainsIgnoreCase(name, L"Text") ||
+           ContainsIgnoreCase(name, L"Content");
+}
+
 /// Native square background/selection elements inside a TaskListButton or
 /// ExperienceToggleButton (for example "BackgroundElement", "HoverBackground",
-/// "SelectionBackground") are neutralized and replaced by the injected glass
-/// pill/hover highlight. Icons, glyphs and RunningIndicator elements are never
-/// classified as backgrounds.
+/// "SelectionBackground", "FocusVisual", "HighlightPlate", "HoverFill" or
+/// "SelectionStroke") are neutralized and replaced by the injected glass
+/// pill/hover highlight. Icons, glyphs, text, content presenters and
+/// RunningIndicator elements are never classified as backgrounds.
 inline bool IsTaskListBackgroundElementName(std::wstring_view name) noexcept {
-    if (name.empty() || IsRunningIndicatorElementName(name)) {
-        return false;
-    }
-    if (ContainsIgnoreCase(name, L"Icon") ||
-        ContainsIgnoreCase(name, L"Image") ||
-        ContainsIgnoreCase(name, L"Glyph") ||
-        ContainsIgnoreCase(name, L"Text")) {
+    if (name.empty() || IsBackgroundPlateExcludedName(name)) {
         return false;
     }
     return ContainsIgnoreCase(name, L"Background") ||
+           ContainsIgnoreCase(name, L"Fill") ||
+           ContainsIgnoreCase(name, L"Stroke") ||
+           ContainsIgnoreCase(name, L"Focus") ||
+           ContainsIgnoreCase(name, L"Selection") ||
+           ContainsIgnoreCase(name, L"Highlight") ||
            ContainsIgnoreCase(name, L"Hover") ||
-           ContainsIgnoreCase(name, L"Selection");
+           ContainsIgnoreCase(name, L"Plate");
+}
+
+/// Visual classes that host icons/text/running indicators and must not be
+/// neutralized or descended into as background plates.
+inline bool IsBackgroundPlateContentClass(std::wstring_view className) noexcept {
+    return IsIconVisualClassName(className) ||
+           ContainsIgnoreCase(className, L"TextBlock") ||
+           ContainsIgnoreCase(className, L"ContentPresenter");
+}
+
+inline bool IsBorderElementClass(std::wstring_view className) noexcept {
+    return EndsWithIgnoreCase(className, L"Border");
+}
+
+inline bool IsRectangleElementClass(std::wstring_view className) noexcept {
+    return EndsWithIgnoreCase(className, L"Rectangle");
+}
+
+inline bool IsGridElementClass(std::wstring_view className) noexcept {
+    return EndsWithIgnoreCase(className, L"Grid");
+}
+
+inline bool IsBackgroundPlateElementClass(std::wstring_view className) noexcept {
+    return IsBorderElementClass(className) ||
+           IsRectangleElementClass(className) ||
+           IsGridElementClass(className);
+}
+
+inline constexpr double kBackgroundPlateMinNominalSize = 32.0;
+inline constexpr double kBackgroundPlateMaxNominalSize = 52.0;
+inline constexpr double kBackgroundPlateMinButtonRatio = 0.65;
+
+/// A native selection/hover plate is roughly button-sized (~36x36 to 44x44 on
+/// Windows 11 24H2 build 26100). Small icon geometry is not.
+inline bool IsBackgroundPlateNearButtonSize(double width,
+                                            double height,
+                                            double buttonWidth,
+                                            double buttonHeight) noexcept {
+    if (!std::isfinite(width) || !std::isfinite(height) || width <= 0.0 || height <= 0.0) {
+        return false;
+    }
+    const bool nominal = width >= kBackgroundPlateMinNominalSize &&
+                         width <= kBackgroundPlateMaxNominalSize &&
+                         height >= kBackgroundPlateMinNominalSize &&
+                         height <= kBackgroundPlateMaxNominalSize;
+    if (nominal) {
+        return true;
+    }
+    if (!std::isfinite(buttonWidth) || !std::isfinite(buttonHeight) ||
+        buttonWidth <= 0.0 || buttonHeight <= 0.0) {
+        return false;
+    }
+    return width >= buttonWidth * kBackgroundPlateMinButtonRatio &&
+           height >= buttonHeight * kBackgroundPlateMinButtonRatio &&
+           width <= buttonWidth * 1.35 &&
+           height <= buttonHeight * 1.35;
+}
+
+/// Classifies a visual child inside a TaskListButton/ExperienceToggleButton as
+/// a native background/selection plate. Border, Rectangle and Grid elements
+/// with plate-like names are always candidates; any other non-content Border
+/// or Rectangle matching the button footprint is a candidate as well. Generic
+/// Grid layout roots are never hidden unless explicitly named as a plate.
+inline bool IsBackgroundPlateCandidate(std::wstring_view className,
+                                       std::wstring_view name,
+                                       double width,
+                                       double height,
+                                       double buttonWidth,
+                                       double buttonHeight) noexcept {
+    if (className.empty() || IsBackgroundPlateContentClass(className)) {
+        return false;
+    }
+    if (IsBackgroundPlateExcludedName(name)) {
+        return false;
+    }
+    if (!IsBackgroundPlateElementClass(className)) {
+        return false;
+    }
+    if (IsTaskListBackgroundElementName(name)) {
+        return true;
+    }
+    if (IsGridElementClass(className)) {
+        return false;
+    }
+    return IsBackgroundPlateNearButtonSize(width, height, buttonWidth, buttonHeight);
 }
 
 /// A closing/recycled button can remain briefly in the tree with an off-screen

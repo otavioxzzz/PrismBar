@@ -48,10 +48,14 @@ inline constexpr UINT kLiquidGlassAnimationTimerMs = 15u;
 ///  - Secondary floating tray capsule wrapping the system tray/clock markers
 ///    with the same material, rim and convex lens when enabled.
 ///  - Native artifact cleanup: the native square hover/selection backgrounds
-///    of TaskListButton and ExperienceToggleButton elements are neutralized
-///    (backgrounds/borders set transparent, restoring originals later), while
-///    icons and RunningIndicator ticks remain visible. A soft translucent hover
-///    highlight is injected on PointerEntered/PointerExited.
+///    of TaskListButton and ExperienceToggleButton elements are neutralized,
+///    including internal Border/Rectangle/Grid plates found by a deep visual
+///    subtree scan (original Opacity and BorderThickness are snapshotted, then
+///    Opacity = 0 and BorderThickness = 0 are applied so VisualState changes
+///    cannot repaint the square; FocusVisualPrimary/SecondaryThickness are
+///    zeroed on the button and all values are restored later). Icons and
+///    RunningIndicator ticks remain visible. A soft translucent hover highlight
+///    is injected on PointerEntered/PointerExited.
 ///
 /// Every WinRT/XAML access is wrapped in try/catch and fails closed. Every
 /// modified or injected property is captured and restored exactly by
@@ -127,6 +131,7 @@ private:
         winrt::weak_ref<winrt::Windows::UI::Xaml::UIElement> element{};
         winrt::Windows::UI::Xaml::DependencyProperty property{nullptr};
         winrt::Windows::Foundation::IInspectable saved{nullptr};
+        winrt::Windows::Foundation::IInspectable applied{nullptr};
     };
 
     struct HoverAttachment {
@@ -192,6 +197,20 @@ private:
     bool update_hover_smoothing(double deltaMs) noexcept;
 
     void neutralize_hover_background(winrt::Windows::UI::Xaml::UIElement const& element) noexcept;
+    void neutralize_button_focus_visuals(
+        winrt::Windows::UI::Xaml::FrameworkElement const& button) noexcept;
+    void neutralize_background_plate(
+        winrt::Windows::UI::Xaml::UIElement const& element,
+        bool hide_with_opacity) noexcept;
+    void inspect_button_subtree(
+        winrt::Windows::UI::Xaml::FrameworkElement const& button) noexcept;
+    bool inspect_button_descendants(
+        winrt::Windows::UI::Xaml::DependencyObject const& node,
+        int depth,
+        std::size_t& visited,
+        double buttonWidth,
+        double buttonHeight) noexcept;
+    void reassert_artifacts() noexcept;
     void restore_artifacts() noexcept;
     void override_property(winrt::Windows::UI::Xaml::UIElement const& element,
                            winrt::Windows::UI::Xaml::DependencyProperty const& property,
