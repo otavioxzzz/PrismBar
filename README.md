@@ -13,7 +13,7 @@
 [![.NET 8](https://img.shields.io/badge/.NET-8.0-512BD4?style=flat-square&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C?style=flat-square&logo=cplusplus&logoColor=white)](https://isocpp.org/)
 
-[Baixar v0.1.0](https://github.com/otavioxzzz/PrismBar/releases/tag/v0.1.0) · [Recursos](#destaques-e-modos-visuais) · [Instalação](#instalação-rápida) · [Arquitetura](docs/architecture.md) · [Reportar Bug](https://github.com/otavioxzzz/PrismBar/issues/new)
+[Baixar v0.1.1](https://github.com/otavioxzzz/PrismBar/releases/tag/v0.1.1) · [Recursos](#destaques-e-modos-visuais) · [Instalação](#instalação-rápida) · [Arquitetura](docs/architecture.md) · [Reportar Bug](https://github.com/otavioxzzz/PrismBar/issues/new)
 
 </div>
 
@@ -66,32 +66,32 @@
 > **Requisitos:** Windows 11 x64. O modo Liquid Glass depende do Windows 11 22H2+ (build 22621+) para a base DWM transparente; em builds anteriores o modo faz rollback seguro. O aplicativo é autossuficiente (runtime .NET 8 / WinUI 3 incluído no pacote).
 
 <p align="center">
-  <a href="https://github.com/otavioxzzz/PrismBar/releases/download/v0.1.0/PrismBar-0.1.0-win-x64-Setup.exe">
-    <img src="https://img.shields.io/badge/Instalador%20recomendado-Baixar%20Setup.exe-7C5CFF?style=for-the-badge&logo=windows11&logoColor=white" alt="Baixar PrismBar-0.1.0-win-x64-Setup.exe" />
+  <a href="https://github.com/otavioxzzz/PrismBar/releases/download/v0.1.1/PrismBar-0.1.1-win-x64-Setup.exe">
+    <img src="https://img.shields.io/badge/Instalador%20recomendado-Baixar%20Setup.exe-7C5CFF?style=for-the-badge&logo=windows11&logoColor=white" alt="Baixar PrismBar-0.1.1-win-x64-Setup.exe" />
   </a>
-  <a href="https://github.com/otavioxzzz/PrismBar/releases/download/v0.1.0/PrismBar-0.1.0-win-x64.zip">
-    <img src="https://img.shields.io/badge/Vers%C3%A3o%20port%C3%A1til-Baixar%20.zip-2EA043?style=for-the-badge&logo=windows11&logoColor=white" alt="Baixar PrismBar-0.1.0-win-x64.zip" />
+  <a href="https://github.com/otavioxzzz/PrismBar/releases/download/v0.1.1/PrismBar-0.1.1-win-x64.zip">
+    <img src="https://img.shields.io/badge/Vers%C3%A3o%20port%C3%A1til-Baixar%20.zip-2EA043?style=for-the-badge&logo=windows11&logoColor=white" alt="Baixar PrismBar-0.1.1-win-x64.zip" />
   </a>
 </p>
 
-1. Baixe o instalador recomendado **[`PrismBar-0.1.0-win-x64-Setup.exe`](https://github.com/otavioxzzz/PrismBar/releases/download/v0.1.0/PrismBar-0.1.0-win-x64-Setup.exe)** (ou acesse a página de [**Releases**](https://github.com/otavioxzzz/PrismBar/releases)).
+1. Baixe o instalador recomendado **[`PrismBar-0.1.1-win-x64-Setup.exe`](https://github.com/otavioxzzz/PrismBar/releases/download/v0.1.1/PrismBar-0.1.1-win-x64-Setup.exe)** (ou acesse a página de [**Releases**](https://github.com/otavioxzzz/PrismBar/releases)).
 2. Execute o instalador: interface em português (pt-BR), **tema escuro moderno do Windows 11**, licença GPL-3.0 exibida na instalação, encerramento seguro de instâncias abertas do `PrismBar.exe` antes de instalar ou atualizar, atalho no Menu Iniciar e opção de iniciar o PrismBar ao concluir.
-3. Alternativamente, baixe a versão portátil **[`PrismBar-0.1.0-win-x64.zip`](https://github.com/otavioxzzz/PrismBar/releases/download/v0.1.0/PrismBar-0.1.0-win-x64.zip)**, descompacte em qualquer pasta e execute `PrismBar.exe` (o `LICENSE` acompanha o pacote).
+3. Alternativamente, baixe a versão portátil **[`PrismBar-0.1.1-win-x64.zip`](https://github.com/otavioxzzz/PrismBar/releases/download/v0.1.1/PrismBar-0.1.1-win-x64.zip)**, descompacte em qualquer pasta e execute `PrismBar.exe` (o `LICENSE` acompanha o pacote).
 4. Verifique a integridade do download: cada arquivo possui um `.sha256` correspondente na release.
 
-**Hashes SHA-256 da v0.1.0:**
+**Hashes SHA-256 da v0.1.1:**
 
 | Arquivo | SHA-256 |
 | --- | --- |
-| `PrismBar-0.1.0-win-x64-Setup.exe` | `f61c55898e413ebc15e520438a43c14a576c0b86187eb1623dcb903080878b50` |
-| `PrismBar-0.1.0-win-x64.zip` | `871214de0bacf505ee6fbf6dcedaea5a84ee1ea2ddaa3212b4fe438f7ddce604` |
+| `PrismBar-0.1.1-win-x64-Setup.exe` | `8a95f30ddfe67179f11f80f71f4a853502f7941bc7108a20247e417436753262` |
+| `PrismBar-0.1.1-win-x64.zip` | `0eaef42504435375561c67d6ae08e59a3159724e99134bdc60ac5e7311bae155` |
 
 ```powershell
-Get-FileHash .\PrismBar-0.1.0-win-x64-Setup.exe -Algorithm SHA256
-Get-Content .\PrismBar-0.1.0-win-x64-Setup.exe.sha256
+Get-FileHash .\PrismBar-0.1.1-win-x64-Setup.exe -Algorithm SHA256
+Get-Content .\PrismBar-0.1.1-win-x64-Setup.exe.sha256
 ```
 
-Os dois hashes devem ser idênticos. Para o ZIP portátil, substitua o nome do arquivo por `PrismBar-0.1.0-win-x64.zip`. O PrismBar é gratuito e de código aberto, distribuído sob a [GNU GPL-3.0](#licença).
+Os dois hashes devem ser idênticos. Para o ZIP portátil, substitua o nome do arquivo por `PrismBar-0.1.1-win-x64.zip`. O PrismBar é gratuito e de código aberto, distribuído sob a [GNU GPL-3.0](#licença).
 
 ## Segurança e Proteção do Explorer
 
