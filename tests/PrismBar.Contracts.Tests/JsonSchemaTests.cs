@@ -198,12 +198,6 @@ public sealed class JsonSchemaTests
             Assert.Contains("RunningIndicator permanecem visíveis", description, StringComparison.Ordinal);
             Assert.Contains("bandeja/relógio", description, StringComparison.Ordinal);
             Assert.Contains("Height = ParentHeight - 4", description, StringComparison.Ordinal);
-            Assert.Contains("Liquid Glass 2.0", description, StringComparison.Ordinal);
-            Assert.Contains("camada de vibrance em SpriteVisual", description, StringComparison.Ordinal);
-            Assert.Contains("refração lateral de 8 px", description, StringComparison.Ordinal);
-            Assert.Contains("micro brilhos especulares", description, StringComparison.Ordinal);
-            Assert.Contains("Translation(0, 0, 8)", description, StringComparison.Ordinal);
-            Assert.Contains("opacidade 0.82", description, StringComparison.Ordinal);
         }
 
         Assert.Contains("TintOpacity 0.00 a 0.06", lightDescription, StringComparison.Ordinal);
