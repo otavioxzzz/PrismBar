@@ -23,6 +23,15 @@ inline constexpr double kLiquidGlassPillSpringSettleEpsilon = 0.5;
 inline constexpr double kLiquidGlassPillMissingGraceMs = 250.0;
 inline constexpr double kLiquidGlassPillStretchPerVelocity = 0.002;
 inline constexpr double kLiquidGlassPointerSmoothingMs = 55.0;
+inline constexpr double kLiquidGlassRefractionWidth = 8.0;
+inline constexpr double kLiquidGlassGlintLength = 18.0;
+inline constexpr double kLiquidGlassTrayGlintLength = 14.0;
+inline constexpr double kLiquidGlassPillGlintLength = 9.0;
+inline constexpr double kLiquidGlassGlintThickness = 1.8;
+inline constexpr double kLiquidGlassPillGlintThickness = 1.25;
+inline constexpr double kLiquidGlassGlintAngleDegrees = -45.0;
+inline constexpr double kLiquidGlassButtonElevationZ = 8.0;
+inline constexpr double kLiquidGlassRunningIndicatorOpacity = 0.82;
 inline constexpr double kLiquidGlassPi = 3.14159265358979323846;
 
 /// Geometry of the floating Liquid Glass capsule applied to the taskbar
@@ -177,6 +186,60 @@ inline PillLayout ComputePillLayout(const CapsuleLayout& capsule,
 inline bool IsUsablePill(const PillLayout& pill) noexcept {
     return IsUsableDimension(pill.width) && IsUsableDimension(pill.height) &&
            std::isfinite(pill.left) && std::isfinite(pill.top);
+}
+
+/// Anchor of a micro specular glint on the upper-left or lower-right arc of a
+/// rounded rectangle (capsule, tray capsule or active pill). The glint is a
+/// thin tangent highlight rotated -45 degrees around its own center.
+struct GlintAnchor {
+    double centerX{0.0};
+    double centerY{0.0};
+    double angleDegrees{kLiquidGlassGlintAngleDegrees};
+    bool valid{false};
+};
+
+inline GlintAnchor ComputeGlintAnchor(double left,
+                                      double top,
+                                      double width,
+                                      double height,
+                                      double radius,
+                                      bool lowerRight) noexcept {
+    GlintAnchor anchor{};
+    if (!IsUsableDimension(width) || !IsUsableDimension(height) ||
+        !std::isfinite(left) || !std::isfinite(top) ||
+        !std::isfinite(radius) || radius <= 0.0) {
+        return anchor;
+    }
+    const double r = std::min(radius, std::min(width, height) * 0.5);
+    const double diagonal = r * 0.70710678118654752440;
+    if (lowerRight) {
+        anchor.centerX = left + width - r + diagonal;
+        anchor.centerY = top + r + diagonal;
+    } else {
+        anchor.centerX = left + r - diagonal;
+        anchor.centerY = top + r - diagonal;
+    }
+    anchor.angleDegrees = kLiquidGlassGlintAngleDegrees;
+    anchor.valid = true;
+    return anchor;
+}
+
+inline GlintAnchor ComputeCapsuleGlintAnchor(const CapsuleLayout& layout, bool lowerRight) noexcept {
+    return ComputeGlintAnchor(layout.left,
+                              layout.top,
+                              layout.width,
+                              layout.height,
+                              layout.radius,
+                              lowerRight);
+}
+
+inline GlintAnchor ComputePillGlintAnchor(const PillLayout& layout, bool lowerRight) noexcept {
+    return ComputeGlintAnchor(layout.left,
+                              layout.top,
+                              layout.width,
+                              layout.height,
+                              layout.radius,
+                              lowerRight);
 }
 
 /// Computes the top inner-glow layer nested inside the active pill, inset by

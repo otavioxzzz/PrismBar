@@ -155,6 +155,102 @@ wuxm::LinearGradientBrush make_pointer_brush() {
     return brush;
 }
 
+/// Pointer-driven inner depth glow: a wider, softer horizontal band whose
+/// midpoint tracks the pointer and whose alpha is attenuated vertically.
+wuxm::LinearGradientBrush make_depth_brush() {
+    wuxm::LinearGradientBrush brush;
+    brush.StartPoint(wf::Point{static_cast<float>(0.5 - kLiquidGlassDepthGlowHalfWidth), 0.5f});
+    brush.EndPoint(wf::Point{static_cast<float>(0.5 + kLiquidGlassDepthGlowHalfWidth), 0.5f});
+    for (double offset : {0.0, 0.5, 1.0}) {
+        wuxm::GradientStop stop;
+        stop.Offset(offset);
+        stop.Color(color_from_argb(0x00FFFFFFu));
+        brush.GradientStops().Append(stop);
+    }
+    return brush;
+}
+
+/// High-definition micro edge glint: a thin horizontal gradient with
+/// transparent ends and a luminous peak scaled by specular intensity.
+wuxm::LinearGradientBrush make_glint_brush(bool upperLeft, double intensity) {
+    std::uint32_t stops[kLiquidGlassGlintStopCount]{};
+    for (std::size_t index = 0; index < kLiquidGlassGlintStopCount; ++index) {
+        stops[index] = LiquidGlassGlintArgb(upperLeft, index, intensity);
+    }
+    return make_gradient_brush(kLiquidGlassGlintStopOffsets,
+                               stops,
+                               kLiquidGlassGlintStopCount,
+                               false);
+}
+
+/// Peripheral refraction brush skeleton; stop offsets and colors are updated
+/// by update_refraction_brush() so the gradient always spans exactly the
+/// first 8 px from the capsule/tray rim regardless of the current width.
+wuxm::LinearGradientBrush make_refraction_brush() {
+    wuxm::LinearGradientBrush brush;
+    brush.StartPoint(wf::Point{0.0, 0.5});
+    brush.EndPoint(wf::Point{1.0, 0.5});
+    for (double offset : {0.0, 0.5, 1.0}) {
+        wuxm::GradientStop stop;
+        stop.Offset(offset);
+        stop.Color(color_from_argb(0x00FFFFFFu));
+        brush.GradientStops().Append(stop);
+    }
+    return brush;
+}
+
+double refraction_stop_fraction(double capsuleWidth) noexcept {
+    if (!IsUsableDimension(capsuleWidth)) {
+        return 1.0;
+    }
+    const double fraction = kLiquidGlassRefractionWidth / capsuleWidth;
+    if (!std::isfinite(fraction) || fraction <= 0.0) {
+        return 1.0;
+    }
+    return std::min(fraction, 1.0);
+}
+
+void update_refraction_brush(wuxm::LinearGradientBrush const& brush,
+                             FillMode mode,
+                             bool rightEdge,
+                             double intensity,
+                             double capsuleWidth) noexcept {
+    try {
+        if (!brush) {
+            return;
+        }
+        const auto stops = brush.GradientStops();
+        if (stops.Size() < kLiquidGlassRefractionStopCount) {
+            return;
+        }
+        const double band = refraction_stop_fraction(capsuleWidth);
+        const double midOffset = kLiquidGlassRefractionStopPositions[1] * band;
+        if (!rightEdge) {
+            stops.GetAt(0).Offset(0.0);
+            stops.GetAt(1).Offset(midOffset);
+            stops.GetAt(2).Offset(band);
+            for (std::size_t index = 0; index < kLiquidGlassRefractionStopCount; ++index) {
+                stops.GetAt(static_cast<std::uint32_t>(index))
+                    .Color(color_from_argb(
+                        LiquidGlassRefractionArgb(mode, false, index, intensity)));
+            }
+        } else {
+            // Gradient runs left-to-right: inner transparent stop first, peak
+            // at the right rim.
+            stops.GetAt(0).Offset(1.0 - band);
+            stops.GetAt(1).Offset(1.0 - midOffset);
+            stops.GetAt(2).Offset(1.0);
+            stops.GetAt(0).Color(
+                color_from_argb(LiquidGlassRefractionArgb(mode, true, 2, intensity)));
+            stops.GetAt(1).Color(
+                color_from_argb(LiquidGlassRefractionArgb(mode, true, 1, intensity)));
+            stops.GetAt(2).Color(
+                color_from_argb(LiquidGlassRefractionArgb(mode, true, 0, intensity)));
+        }
+    } catch (...) {
+    }
+}
+
 void apply_elevation(wuxs::Shape const& shape) noexcept {
     try {
         wuxm::ThemeShadow shadow;
@@ -235,13 +331,66 @@ void apply_rounded_geometry(wuxs::Rectangle const& rectangle,
     }
 }
 
-/// Inspects the VisualStateManager groups of one element inside a taskbar app
-/// button and records explicit foreground-window signals. RunningIndicatorStates
-/// (ActiveRunningIndicator) takes precedence over CommonStates (Active*).
-void inspect_button_activity(wux::FrameworkElement const& element,
-                             bool& activeRunningIndicator,
-                             bool& activeCommonState) noexcept {
+void apply_glint(wuxs::Rectangle const& rectangle,
+                 const GlintAnchor& anchor,
+                 double length,
+                 double thickness,
+                 bool inCanvas) noexcept {
     try {
+        if (!rectangle || !anchor.valid || !IsUsableDimension(length) ||
+            !IsUsableDimension(thickness)) {
+            if (rectangle) {
+                rectangle.Visibility(wux::Visibility::Collapsed);
+            }
+            return;
+        }
+        rectangle.HorizontalAlignment(wux::HorizontalAlignment::Left);
+        rectangle.VerticalAlignment(wux::VerticalAlignment::Top);
+        const double left = anchor.centerX - (length * 0.5);
+        const double top = anchor.centerY - (thickness * 0.5);
+        if (inCanvas) {
+            wuxc::Canvas::SetLeft(rectangle, left);
+            wuxc::Canvas::SetTop(rectangle, top);
+            rectangle.Margin(wux::Thickness{0.0f, 0.0f, 0.0f, 0.0f});
+        } else {
+            rectangle.Margin(wux::Thickness{static_cast<float>(left),
+                                            static_cast<float>(top),
+                                            0.0f,
+                                            0.0f});
+        }
+        rectangle.Width(length);
+        rectangle.Height(thickness);
+        rectangle.RadiusX(thickness * 0.5);
+        rectangle.RadiusY(thickness * 0.5);
+        rectangle.RenderTransformOrigin(wf::Point{0.5, 0.5});
+        wuxm::RotateTransform rotate;
+        rotate.Angle(anchor.angleDegrees);
+        rectangle.RenderTransform(rotate);
+        rectangle.Visibility(wux::Visibility::Visible);
+    } catch (...) {
+    }
+}
+
+/// Walks the bounded template subtree of a taskbar app button looking for
+/// VisualStateManager groups. On Windows 11 the groups live on the template
+/// root (and its indicator children), not always on the outer Button element.
+void inspect_visual_states_recursive(wux::DependencyObject const& node,
+                                     int depth,
+                                     std::size_t& visited,
+                                     bool& activeRunningIndicator,
+                                     bool& activeCommonState) noexcept {
+    try {
+        constexpr int kMaxVisualStateDepth = 10;
+        constexpr std::size_t kMaxVisualStateNodes = 96;
+        if (!node || depth > kMaxVisualStateDepth || visited >= kMaxVisualStateNodes ||
+            activeRunningIndicator) {
+            return;
+        }
+        ++visited;
+        const auto element = node.try_as<wux::FrameworkElement>();
+        if (!element) {
+            return;
+        }
         const auto groups = wux::VisualStateManager::GetVisualStateGroups(element);
         for (const auto& group : groups) {
             if (!group) {
@@ -264,9 +413,37 @@ void inspect_button_activity(wux::FrameworkElement const& element,
                 activeCommonState = true;
             }
         }
+        if (activeRunningIndicator) {
+            return;
+        }
+        const std::uint32_t childCount = wuxm::VisualTreeHelper::GetChildrenCount(node);
+        for (std::uint32_t index = 0; index < childCount; ++index) {
+            inspect_visual_states_recursive(wuxm::VisualTreeHelper::GetChild(node, index),
+                                            depth + 1,
+                                            visited,
+                                            activeRunningIndicator,
+                                            activeCommonState);
+            if (activeRunningIndicator) {
+                return;
+            }
+        }
     } catch (...) {
-        // Visual states are optional; fall back to "no active button".
+        // Visual states are optional; ignore inaccessible subtrees.
     }
+}
+
+/// Inspects the VisualStateManager groups inside a taskbar app button and
+/// records explicit foreground-window signals. RunningIndicatorStates
+/// (ActiveRunningIndicator) takes precedence over CommonStates (Active*).
+void inspect_button_activity(wux::FrameworkElement const& element,
+                             bool& activeRunningIndicator,
+                             bool& activeCommonState) noexcept {
+    std::size_t visited = 0;
+    inspect_visual_states_recursive(element,
+                                    0,
+                                    visited,
+                                    activeRunningIndicator,
+                                    activeCommonState);
 }
 
 double smooth_toward(double current, double target, double deltaMs, double tauMs) noexcept {
@@ -395,12 +572,14 @@ void LiquidGlassRenderer::apply_shape(wuxs::Shape const& shape,
             if (!ensure_composition_shadow(shape)) {
                 apply_elevation(shape);
             }
+            (void)ensure_vibrance_layer(shape);
         }
         update_overlay_styles();
         if (hasLayout_) {
             apply_entry_layout(entry, currentLayout_);
             // Toggling the tray capsule off must hide it immediately instead
             // of waiting for the next layout refresh.
+            apply_main_overlays(currentLayout_);
             apply_tray_layout(currentTray_);
         }
     } catch (...) {
@@ -872,6 +1051,7 @@ void LiquidGlassRenderer::forget_shape(wuxs::Shape const& shape) noexcept {
             stop_timer();
             remove_overlays();
             remove_composition_shadow();
+            remove_vibrance_layer();
             restore_artifacts();
             release_button_hover();
             hasLayout_ = false;
@@ -890,6 +1070,7 @@ void LiquidGlassRenderer::forget_shape(wuxs::Shape const& shape) noexcept {
             release_pointer_hooks();
             remove_overlays();
             remove_composition_shadow();
+            remove_vibrance_layer();
             restore_artifacts();
             release_button_hover();
             hasLayout_ = false;
@@ -916,6 +1097,7 @@ void LiquidGlassRenderer::restore_all() noexcept {
     release_button_hover();
     restore_artifacts();
     remove_composition_shadow();
+    remove_vibrance_layer();
     for (GlassShape& entry : shapes_) {
         restore_shape(entry);
     }
@@ -931,6 +1113,8 @@ void LiquidGlassRenderer::restore_all() noexcept {
     animationStartTray_ = CapsuleLayout{};
     pointerFocus_ = 0.5;
     pointerTargetFocus_ = 0.5;
+    pointerY_ = 0.5;
+    pointerTargetY_ = 0.5;
     pointerOpacity_ = 0.0;
     pointerTargetOpacity_ = 0.0;
     pointerActive_ = false;
@@ -1067,6 +1251,9 @@ void LiquidGlassRenderer::apply_layout_to_all(const CapsuleLayout& layout) noexc
     if (compositionShadowActive_) {
         update_composition_shadow(layout);
     }
+    if (vibranceActive_) {
+        update_vibrance_layer(layout);
+    }
     apply_main_overlays(layout);
 }
 
@@ -1116,12 +1303,33 @@ bool LiquidGlassRenderer::ensure_overlays(wuxs::Shape const& reference) noexcept
         pointer_ = make_overlay_rectangle();
         pointerBrush_ = make_pointer_brush();
         pointer_.Fill(pointerBrush_);
+        depthGlow_ = make_overlay_rectangle();
+        depthBrush_ = make_depth_brush();
+        depthGlow_.Fill(depthBrush_);
+        refractionLeft_ = make_overlay_rectangle();
+        refractionLeftBrush_ = make_refraction_brush();
+        refractionLeft_.Fill(refractionLeftBrush_);
+        refractionRight_ = make_overlay_rectangle();
+        refractionRightBrush_ = make_refraction_brush();
+        refractionRight_.Fill(refractionRightBrush_);
+        capsuleGlintUpperLeft_ = make_overlay_rectangle();
+        capsuleGlintLowerRight_ = make_overlay_rectangle();
         trayOuter_ = make_overlay_rectangle();
         trayBevel_ = make_overlay_rectangle();
         trayLens_ = make_overlay_rectangle();
+        trayRefractionLeft_ = make_overlay_rectangle();
+        trayRefractionLeftBrush_ = make_refraction_brush();
+        trayRefractionLeft_.Fill(trayRefractionLeftBrush_);
+        trayRefractionRight_ = make_overlay_rectangle();
+        trayRefractionRightBrush_ = make_refraction_brush();
+        trayRefractionRight_.Fill(trayRefractionRightBrush_);
+        trayGlintUpperLeft_ = make_overlay_rectangle();
+        trayGlintLowerRight_ = make_overlay_rectangle();
         hoverHighlight_ = make_overlay_rectangle();
         pill_ = make_overlay_rectangle();
         pillHighlight_ = make_overlay_rectangle();
+        pillGlintUpperLeft_ = make_overlay_rectangle();
+        pillGlintLowerRight_ = make_overlay_rectangle();
         apply_elevation(trayOuter_);
 
         auto insert_overlay = [&](wuxs::Rectangle const& rectangle) -> bool {
@@ -1133,12 +1341,32 @@ bool LiquidGlassRenderer::ensure_overlays(wuxs::Shape const& reference) noexcept
             ++insertIndex;
             return true;
         };
-        if (!insert_overlay(lens_) || !insert_overlay(pointer_) || !insert_overlay(trayOuter_) ||
-            !insert_overlay(trayBevel_) || !insert_overlay(trayLens_) ||
-            !insert_overlay(hoverHighlight_) || !insert_overlay(pill_) ||
-            !insert_overlay(pillHighlight_)) {
-            remove_overlays();
-            return false;
+        const wuxs::Rectangle ordered[] = {
+            lens_,
+            refractionLeft_,
+            refractionRight_,
+            depthGlow_,
+            pointer_,
+            capsuleGlintUpperLeft_,
+            capsuleGlintLowerRight_,
+            trayOuter_,
+            trayBevel_,
+            trayLens_,
+            trayRefractionLeft_,
+            trayRefractionRight_,
+            trayGlintUpperLeft_,
+            trayGlintLowerRight_,
+            hoverHighlight_,
+            pill_,
+            pillHighlight_,
+            pillGlintUpperLeft_,
+            pillGlintLowerRight_,
+        };
+        for (const wuxs::Rectangle& rectangle : ordered) {
+            if (!insert_overlay(rectangle)) {
+                remove_overlays();
+                return false;
+            }
         }
 
         overlaysReady_ = true;
@@ -1164,8 +1392,11 @@ void LiquidGlassRenderer::remove_overlays() noexcept {
         if (panel) {
             const auto children = panel.Children();
             for (const wuxs::Rectangle* rectangle :
-                 {&lens_, &pointer_, &trayOuter_, &trayBevel_, &trayLens_, &hoverHighlight_, &pill_,
-                  &pillHighlight_}) {
+                 {&lens_, &pointer_, &depthGlow_, &refractionLeft_, &refractionRight_,
+                  &capsuleGlintUpperLeft_, &capsuleGlintLowerRight_, &trayOuter_, &trayBevel_,
+                  &trayLens_, &trayRefractionLeft_, &trayRefractionRight_, &trayGlintUpperLeft_,
+                  &trayGlintLowerRight_, &hoverHighlight_, &pill_, &pillHighlight_,
+                  &pillGlintUpperLeft_, &pillGlintLowerRight_}) {
                 if (*rectangle) {
                     const wux::UIElement element = *rectangle;
                     uint32_t index = 0;
@@ -1179,13 +1410,29 @@ void LiquidGlassRenderer::remove_overlays() noexcept {
     }
     lens_ = nullptr;
     pointer_ = nullptr;
+    depthGlow_ = nullptr;
+    refractionLeft_ = nullptr;
+    refractionRight_ = nullptr;
+    capsuleGlintUpperLeft_ = nullptr;
+    capsuleGlintLowerRight_ = nullptr;
     pill_ = nullptr;
     pillHighlight_ = nullptr;
+    pillGlintUpperLeft_ = nullptr;
+    pillGlintLowerRight_ = nullptr;
     hoverHighlight_ = nullptr;
     trayOuter_ = nullptr;
     trayBevel_ = nullptr;
     trayLens_ = nullptr;
+    trayRefractionLeft_ = nullptr;
+    trayRefractionRight_ = nullptr;
+    trayGlintUpperLeft_ = nullptr;
+    trayGlintLowerRight_ = nullptr;
     pointerBrush_ = nullptr;
+    depthBrush_ = nullptr;
+    refractionLeftBrush_ = nullptr;
+    refractionRightBrush_ = nullptr;
+    trayRefractionLeftBrush_ = nullptr;
+    trayRefractionRightBrush_ = nullptr;
     overlayParent_ = {};
     overlaysInCanvas_ = false;
     overlaysReady_ = false;
@@ -1195,6 +1442,8 @@ void LiquidGlassRenderer::remove_overlays() noexcept {
     hoverLayout_ = PillLayout{};
     pointerOpacity_ = 0.0;
     pointerTargetOpacity_ = 0.0;
+    pointerTargetY_ = 0.5;
+    pointerY_ = 0.5;
     pointerActive_ = false;
 }
 
@@ -1230,9 +1479,31 @@ void LiquidGlassRenderer::update_overlay_styles() noexcept {
         if (hoverHighlight_) {
             hoverHighlight_.Fill(make_solid_brush(LiquidGlassHoverFillArgb(mode_)));
         }
+        if (capsuleGlintUpperLeft_) {
+            capsuleGlintUpperLeft_.Fill(make_glint_brush(true, specularIntensity_));
+        }
+        if (capsuleGlintLowerRight_) {
+            capsuleGlintLowerRight_.Fill(make_glint_brush(false, specularIntensity_));
+        }
+        if (trayGlintUpperLeft_) {
+            trayGlintUpperLeft_.Fill(make_glint_brush(true, specularIntensity_));
+        }
+        if (trayGlintLowerRight_) {
+            trayGlintLowerRight_.Fill(make_glint_brush(false, specularIntensity_));
+        }
+        if (pillGlintUpperLeft_) {
+            pillGlintUpperLeft_.Fill(make_glint_brush(true, specularIntensity_));
+        }
+        if (pillGlintLowerRight_) {
+            pillGlintLowerRight_.Fill(make_glint_brush(false, specularIntensity_));
+        }
         if (pointer_) {
             pointer_.Fill(pointerBrush_);
         }
+        if (depthGlow_) {
+            depthGlow_.Fill(depthBrush_);
+        }
+        update_vibrance_colors();
         update_pointer_brush();
     } catch (...) {
     }
@@ -1252,14 +1523,61 @@ void LiquidGlassRenderer::apply_main_overlays(const CapsuleLayout& layout) noexc
                 lens_.Visibility(wux::Visibility::Collapsed);
             }
         }
+        const bool innerUsable = capsules_usable(inner);
+        for (wuxs::Rectangle const* refraction : {&refractionLeft_, &refractionRight_}) {
+            if (!*refraction) {
+                continue;
+            }
+            if (innerUsable && specularIntensity_ > 0.0) {
+                apply_rounded_geometry(*refraction,
+                                       inner.left,
+                                       inner.top,
+                                       inner.width,
+                                       inner.height,
+                                       inner.radius,
+                                       overlaysInCanvas_);
+                (*refraction).Visibility(wux::Visibility::Visible);
+            } else {
+                (*refraction).Visibility(wux::Visibility::Collapsed);
+            }
+        }
+        if (innerUsable) {
+            update_refraction_brush(refractionLeftBrush_,
+                                    mode_,
+                                    false,
+                                    specularIntensity_,
+                                    inner.width);
+            update_refraction_brush(refractionRightBrush_,
+                                    mode_,
+                                    true,
+                                    specularIntensity_,
+                                    inner.width);
+        }
+        if (depthGlow_) {
+            if (innerUsable) {
+                apply_rounded_geometry(depthGlow_, inner.left, inner.top, inner.width, inner.height, inner.radius, overlaysInCanvas_);
+            } else {
+                depthGlow_.Visibility(wux::Visibility::Collapsed);
+            }
+        }
         if (pointer_) {
-            if (capsules_usable(inner)) {
+            if (innerUsable) {
                 apply_rounded_geometry(pointer_, inner.left, inner.top, inner.width, inner.height, inner.radius, overlaysInCanvas_);
                 pointer_.Visibility(pointerOpacity_ > 0.004 ? wux::Visibility::Visible : wux::Visibility::Collapsed);
             } else {
                 pointer_.Visibility(wux::Visibility::Collapsed);
             }
         }
+        apply_glint(capsuleGlintUpperLeft_,
+                    ComputeCapsuleGlintAnchor(layout, false),
+                    kLiquidGlassGlintLength,
+                    kLiquidGlassGlintThickness,
+                    overlaysInCanvas_);
+        apply_glint(capsuleGlintLowerRight_,
+                    ComputeCapsuleGlintAnchor(layout, true),
+                    kLiquidGlassGlintLength,
+                    kLiquidGlassGlintThickness,
+                    overlaysInCanvas_);
     } catch (...) {
     }
 }
@@ -1270,14 +1588,12 @@ void LiquidGlassRenderer::apply_tray_layout(const CapsuleLayout& layout) noexcep
             return;
         }
         if (!trayCapsuleEnabled_ || !capsules_usable(layout)) {
-            if (trayOuter_) {
-                trayOuter_.Visibility(wux::Visibility::Collapsed);
-            }
-            if (trayBevel_) {
-                trayBevel_.Visibility(wux::Visibility::Collapsed);
-            }
-            if (trayLens_) {
-                trayLens_.Visibility(wux::Visibility::Collapsed);
+            for (wuxs::Rectangle const* rectangle :
+                 {&trayOuter_, &trayBevel_, &trayLens_, &trayRefractionLeft_,
+                  &trayRefractionRight_, &trayGlintUpperLeft_, &trayGlintLowerRight_}) {
+                if (*rectangle) {
+                    (*rectangle).Visibility(wux::Visibility::Collapsed);
+                }
             }
             return;
         }
@@ -1295,14 +1611,52 @@ void LiquidGlassRenderer::apply_tray_layout(const CapsuleLayout& layout) noexcep
                 apply_rounded_geometry(trayLens_, inner.left, inner.top, inner.width, inner.height, inner.radius, overlaysInCanvas_);
                 trayLens_.Visibility(wux::Visibility::Visible);
             }
-        } else {
-            if (trayBevel_) {
-                trayBevel_.Visibility(wux::Visibility::Collapsed);
+            update_refraction_brush(trayRefractionLeftBrush_,
+                                    mode_,
+                                    false,
+                                    specularIntensity_,
+                                    inner.width);
+            update_refraction_brush(trayRefractionRightBrush_,
+                                    mode_,
+                                    true,
+                                    specularIntensity_,
+                                    inner.width);
+            for (wuxs::Rectangle const* refraction :
+                 {&trayRefractionLeft_, &trayRefractionRight_}) {
+                if (!*refraction) {
+                    continue;
+                }
+                if (specularIntensity_ > 0.0) {
+                    apply_rounded_geometry(*refraction,
+                                           inner.left,
+                                           inner.top,
+                                           inner.width,
+                                           inner.height,
+                                           inner.radius,
+                                           overlaysInCanvas_);
+                    (*refraction).Visibility(wux::Visibility::Visible);
+                } else {
+                    (*refraction).Visibility(wux::Visibility::Collapsed);
+                }
             }
-            if (trayLens_) {
-                trayLens_.Visibility(wux::Visibility::Collapsed);
+        } else {
+            for (wuxs::Rectangle const* rectangle :
+                 {&trayBevel_, &trayLens_, &trayRefractionLeft_, &trayRefractionRight_}) {
+                if (*rectangle) {
+                    (*rectangle).Visibility(wux::Visibility::Collapsed);
+                }
             }
         }
+        apply_glint(trayGlintUpperLeft_,
+                    ComputeCapsuleGlintAnchor(layout, false),
+                    kLiquidGlassTrayGlintLength,
+                    kLiquidGlassGlintThickness,
+                    overlaysInCanvas_);
+        apply_glint(trayGlintLowerRight_,
+                    ComputeCapsuleGlintAnchor(layout, true),
+                    kLiquidGlassTrayGlintLength,
+                    kLiquidGlassGlintThickness,
+                    overlaysInCanvas_);
     } catch (...) {
     }
 }
@@ -1314,8 +1668,11 @@ void LiquidGlassRenderer::apply_pill_layout(const PillLayout& layout) noexcept {
         }
         if (!IsUsablePill(layout)) {
             pill_.Visibility(wux::Visibility::Collapsed);
-            if (pillHighlight_) {
-                pillHighlight_.Visibility(wux::Visibility::Collapsed);
+            for (wuxs::Rectangle const* rectangle :
+                 {&pillHighlight_, &pillGlintUpperLeft_, &pillGlintLowerRight_}) {
+                if (*rectangle) {
+                    (*rectangle).Visibility(wux::Visibility::Collapsed);
+                }
             }
             return;
         }
@@ -1336,6 +1693,16 @@ void LiquidGlassRenderer::apply_pill_layout(const PillLayout& layout) noexcept {
                 pillHighlight_.Visibility(wux::Visibility::Collapsed);
             }
         }
+        apply_glint(pillGlintUpperLeft_,
+                    ComputePillGlintAnchor(layout, false),
+                    kLiquidGlassPillGlintLength,
+                    kLiquidGlassPillGlintThickness,
+                    overlaysInCanvas_);
+        apply_glint(pillGlintLowerRight_,
+                    ComputePillGlintAnchor(layout, true),
+                    kLiquidGlassPillGlintLength,
+                    kLiquidGlassPillGlintThickness,
+                    overlaysInCanvas_);
     } catch (...) {
     }
 }
@@ -1380,6 +1747,29 @@ void LiquidGlassRenderer::update_pointer_brush() noexcept {
         pointer_.Visibility(pointerOpacity_ > 0.004 && specularIntensity_ > 0.0
                                 ? wux::Visibility::Visible
                                 : wux::Visibility::Collapsed);
+
+        if (depthGlow_ && depthBrush_) {
+            const double verticalY = std::clamp(std::isfinite(pointerY_) ? pointerY_ : 0.5, 0.0, 1.0);
+            const double half = kLiquidGlassDepthGlowHalfWidth;
+            depthBrush_.StartPoint(wf::Point{static_cast<float>(focus - half), 0.5f});
+            depthBrush_.EndPoint(wf::Point{static_cast<float>(focus + half), 0.5f});
+            const double depthPeak =
+                (static_cast<double>(kLiquidGlassDepthGlowPeakAlpha) / 255.0) *
+                ClampUnit(specularIntensity_) * ClampUnit(pointerOpacity_) *
+                DepthGlowVerticalAttenuation(verticalY);
+            const auto depthByte = static_cast<std::uint8_t>(
+                std::clamp((depthPeak * 255.0) + 0.5, 0.0, 255.0));
+            const std::uint32_t depthArgb = (static_cast<std::uint32_t>(depthByte) << 24) | 0x00FFFFFFu;
+            const auto depthStops = depthBrush_.GradientStops();
+            if (depthStops.Size() >= 3) {
+                depthStops.GetAt(0).Color(color_from_argb(0x00FFFFFFu));
+                depthStops.GetAt(1).Color(color_from_argb(depthArgb));
+                depthStops.GetAt(2).Color(color_from_argb(0x00FFFFFFu));
+            }
+            const bool depthVisible = pointerOpacity_ > 0.004 && specularIntensity_ > 0.0 &&
+                                      depthByte > 0u && capsules_usable(currentLayout_);
+            depthGlow_.Visibility(depthVisible ? wux::Visibility::Visible : wux::Visibility::Collapsed);
+        }
     } catch (...) {
     }
 }
@@ -1478,6 +1868,140 @@ void LiquidGlassRenderer::remove_composition_shadow() noexcept {
     compositionShadowActive_ = false;
 }
 
+bool LiquidGlassRenderer::ensure_vibrance_layer(wuxs::Shape const& shape) noexcept {
+    try {
+        if (!shape || !IsLiquidGlassMode(mode_)) {
+            return false;
+        }
+        if (vibranceActive_) {
+            const wuxs::Shape existing = vibranceAnchor_.get();
+            if (existing && existing == shape) {
+                update_vibrance_colors();
+                return true;
+            }
+        }
+        remove_vibrance_layer();
+        const wuc::Visual visual = wuxh::ElementCompositionPreview::GetElementVisual(shape);
+        if (!visual) {
+            return false;
+        }
+        const wuc::Compositor compositor = visual.Compositor();
+        if (!compositor) {
+            return false;
+        }
+        wuc::CompositionLinearGradientBrush brush = compositor.CreateLinearGradientBrush();
+        if (!brush) {
+            return false;
+        }
+        brush.StartPoint(wfn::float2{0.0f, 0.0f});
+        brush.EndPoint(wfn::float2{1.0f, 1.0f});
+        const auto stops = brush.ColorStops();
+        for (std::size_t index = 0; index < kLiquidGlassVibranceStopCount; ++index) {
+            stops.Append(compositor.CreateColorGradientStop(
+                static_cast<float>(kLiquidGlassVibranceStopOffsets[index]),
+                color_from_argb(LiquidGlassVibranceArgb(mode_, index, 1.0))));
+        }
+        wuc::CompositionRoundedRectangleGeometry geometry =
+            compositor.CreateRoundedRectangleGeometry();
+        if (!geometry) {
+            return false;
+        }
+        wuc::CompositionGeometricClip clip = compositor.CreateGeometricClip(geometry);
+        if (!clip) {
+            return false;
+        }
+        wuc::SpriteVisual sprite = compositor.CreateSpriteVisual();
+        if (!sprite) {
+            return false;
+        }
+        sprite.Brush(brush);
+        sprite.Clip(clip);
+        const wuc::ContainerVisual parent = visual.Parent();
+        if (!parent) {
+            return false;
+        }
+        parent.Children().InsertBelow(sprite, visual);
+        vibranceVisual_ = sprite;
+        vibranceBrush_ = brush;
+        vibranceGeometry_ = geometry;
+        vibranceClip_ = clip;
+        vibranceParent_ = parent;
+        vibranceAnchor_ = winrt::make_weak(shape);
+        vibranceActive_ = true;
+        if (hasLayout_) {
+            update_vibrance_layer(currentLayout_);
+        }
+        return true;
+    } catch (...) {
+        remove_vibrance_layer();
+        if (!vibranceFallbackLogged_) {
+            vibranceFallbackLogged_ = true;
+            write_log(L"Vibrance layer unavailable; using AcrylicBrush fallback.");
+        }
+        return false;
+    }
+}
+
+void LiquidGlassRenderer::update_vibrance_layer(const CapsuleLayout& layout) noexcept {
+    try {
+        if (!vibranceActive_ || !vibranceVisual_) {
+            return;
+        }
+        if (!capsules_usable(layout) || !IsLiquidGlassMode(mode_)) {
+            vibranceVisual_.Size(wfn::float2{0.0f, 0.0f});
+            vibranceVisual_.Opacity(0.0f);
+            return;
+        }
+        const float width = static_cast<float>(layout.width);
+        const float height = static_cast<float>(layout.height);
+        const float radius = static_cast<float>(std::max(0.0, layout.radius));
+        vibranceVisual_.Offset(wfn::float3{static_cast<float>(layout.left),
+                                           static_cast<float>(layout.top),
+                                           0.0f});
+        vibranceVisual_.Size(wfn::float2{width, height});
+        vibranceVisual_.Opacity(1.0f);
+        if (vibranceGeometry_) {
+            vibranceGeometry_.Size(wfn::float2{width, height});
+            vibranceGeometry_.CornerRadius(wfn::float2{radius, radius});
+            vibranceGeometry_.Offset(wfn::float2{0.0f, 0.0f});
+        }
+    } catch (...) {
+    }
+}
+
+void LiquidGlassRenderer::update_vibrance_colors() noexcept {
+    try {
+        if (!vibranceActive_ || !vibranceBrush_) {
+            return;
+        }
+        const auto stops = vibranceBrush_.ColorStops();
+        if (stops.Size() < kLiquidGlassVibranceStopCount) {
+            return;
+        }
+        for (std::size_t index = 0; index < kLiquidGlassVibranceStopCount; ++index) {
+            stops.GetAt(static_cast<std::uint32_t>(index))
+                .Color(color_from_argb(LiquidGlassVibranceArgb(mode_, index, 1.0)));
+        }
+    } catch (...) {
+    }
+}
+
+void LiquidGlassRenderer::remove_vibrance_layer() noexcept {
+    try {
+        if (vibranceParent_ && vibranceVisual_) {
+            vibranceParent_.Children().Remove(vibranceVisual_);
+        }
+    } catch (...) {
+    }
+    vibranceVisual_ = nullptr;
+    vibranceBrush_ = nullptr;
+    vibranceGeometry_ = nullptr;
+    vibranceClip_ = nullptr;
+    vibranceParent_ = nullptr;
+    vibranceAnchor_ = {};
+    vibranceActive_ = false;
+}
+
 bool LiquidGlassRenderer::ensure_pointer_hooks(wux::FrameworkElement const& taskbarFrame) noexcept {
     try {
         if (!taskbarFrame) {
@@ -1552,9 +2076,12 @@ void LiquidGlassRenderer::on_frame_pointer_moved(wux::UIElement const& frame,
         if (inside) {
             pointerTargetFocus_ =
                 std::clamp((x - currentLayout_.left) / currentLayout_.width, 0.0, 1.0);
+            pointerTargetY_ =
+                std::clamp((y - currentLayout_.top) / currentLayout_.height, 0.0, 1.0);
             pointerTargetOpacity_ = specularIntensity_ > 0.0 ? 1.0 : 0.0;
             if (pointerOpacity_ < 0.01) {
                 pointerFocus_ = pointerTargetFocus_;
+                pointerY_ = pointerTargetY_;
             }
         } else {
             pointerTargetOpacity_ = 0.0;
@@ -1594,9 +2121,13 @@ bool LiquidGlassRenderer::update_pointer_smoothing(double deltaMs) noexcept {
             return false;
         }
         pointerFocus_ = smooth_toward(pointerFocus_, pointerTargetFocus_, deltaMs, kLiquidGlassPointerSmoothingMs);
+        pointerY_ = smooth_toward(pointerY_, pointerTargetY_, deltaMs, kLiquidGlassPointerSmoothingMs);
         pointerOpacity_ = smooth_toward(pointerOpacity_, pointerTargetOpacity_, deltaMs, kLiquidGlassPointerSmoothingMs);
         if (std::abs(pointerFocus_ - pointerTargetFocus_) < 0.001) {
             pointerFocus_ = pointerTargetFocus_;
+        }
+        if (std::abs(pointerY_ - pointerTargetY_) < 0.001) {
+            pointerY_ = pointerTargetY_;
         }
         if (std::abs(pointerOpacity_ - pointerTargetOpacity_) < 0.004) {
             pointerOpacity_ = pointerTargetOpacity_;
@@ -1802,6 +2333,67 @@ void LiquidGlassRenderer::neutralize_button_focus_visuals(
     }
 }
 
+void LiquidGlassRenderer::integrate_button(wux::UIElement const& button) noexcept {
+    try {
+        if (!button) {
+            return;
+        }
+        for (const ButtonIntegration& existing : buttonIntegrations_) {
+            const wux::UIElement existingButton = existing.button.get();
+            if (existingButton && existingButton == button) {
+                return;
+            }
+        }
+        ButtonIntegration integration{};
+        integration.button = winrt::make_weak(button);
+        try {
+            integration.savedTranslation = button.Translation();
+        } catch (...) {
+            integration.savedTranslation = wfn::float3{0.0f, 0.0f, 0.0f};
+        }
+        buttonIntegrations_.push_back(integration);
+        try {
+            button.Translation(wfn::float3{0.0f,
+                                           0.0f,
+                                           static_cast<float>(kLiquidGlassButtonElevationZ)});
+        } catch (...) {
+        }
+        try {
+            wuxm::ThemeShadow shadow;
+            override_property(button,
+                              wux::UIElement::ShadowProperty(),
+                              shadow.as<wf::IInspectable>());
+        } catch (...) {
+        }
+    } catch (...) {
+    }
+}
+
+void LiquidGlassRenderer::restore_button_integration() noexcept {
+    for (const ButtonIntegration& integration : buttonIntegrations_) {
+        try {
+            const wux::UIElement button = integration.button.get();
+            if (button) {
+                button.Translation(integration.savedTranslation);
+            }
+        } catch (...) {
+        }
+    }
+    buttonIntegrations_.clear();
+}
+
+void LiquidGlassRenderer::soften_running_indicator(wux::UIElement const& element) noexcept {
+    try {
+        if (!element) {
+            return;
+        }
+        override_property(element,
+                          wux::UIElement::OpacityProperty(),
+                          winrt::box_value(kLiquidGlassRunningIndicatorOpacity));
+    } catch (...) {
+    }
+}
+
 void LiquidGlassRenderer::neutralize_background_plate(wux::UIElement const& element,
                                                       bool hide_with_opacity) noexcept {
     try {
@@ -1864,11 +2456,19 @@ bool LiquidGlassRenderer::inspect_button_descendants(wux::DependencyObject const
                     elementName = element.Name();
                     nameView = std::wstring_view(elementName.c_str(), elementName.size());
                 }
-                if (IsBackgroundPlateContentClass(classView) ||
-                    IsRunningIndicatorElementName(nameView)) {
+                if (IsRunningIndicatorElementName(nameView)) {
                     containsContent = true;
-                    // Icons, glyphs, text and running indicators stay visible;
-                    // never descend into their visual subtree.
+                    // Running indicators stay visible but are softened into
+                    // the glass with a reduced opacity override.
+                    if (element) {
+                        soften_running_indicator(element);
+                    }
+                    continue;
+                }
+                if (IsBackgroundPlateContentClass(classView)) {
+                    containsContent = true;
+                    // Icons, glyphs and text stay visible; never descend into
+                    // their visual subtree.
                     continue;
                 }
                 const bool childHasContent = inspect_button_descendants(child,
@@ -1965,6 +2565,16 @@ void LiquidGlassRenderer::reassert_artifacts() noexcept {
         } catch (...) {
         }
     }
+    for (const ButtonIntegration& integration : buttonIntegrations_) {
+        try {
+            const wux::UIElement button = integration.button.get();
+            if (button) {
+                button.Translation(wfn::float3{
+                    0.0f, 0.0f, static_cast<float>(kLiquidGlassButtonElevationZ)});
+            }
+        } catch (...) {
+        }
+    }
 }
 
 void LiquidGlassRenderer::restore_artifacts() noexcept {
@@ -1978,6 +2588,7 @@ void LiquidGlassRenderer::restore_artifacts() noexcept {
         }
     }
     propertyOverrides_.clear();
+    restore_button_integration();
 }
 
 bool LiquidGlassRenderer::measure_buttons(wux::FrameworkElement const& taskbarFrame,
@@ -2082,6 +2693,7 @@ bool LiquidGlassRenderer::measure_buttons(wux::FrameworkElement const& taskbarFr
                                     candidates[static_cast<std::size_t>(buttonIndex)];
                                 if (candidate.glassHost) {
                                     attach_button_hover(element);
+                                    integrate_button(element);
                                     neutralize_hover_background(element);
                                     neutralize_button_focus_visuals(element);
                                     inspect_button_subtree(element);

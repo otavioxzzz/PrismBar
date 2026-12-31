@@ -154,20 +154,56 @@
               VerticalAlignment="Bottom"
               BorderThickness="0,1,0,0">
               <Grid>
-                <!--  Floating capsule: outer organic shell, convex lens, pointer reflection, inner bevel, active pill and app icons as siblings so each layer has exact geometry  -->
+                <!--  Floating capsule: outer organic shell, vibrance layer, convex lens, lateral refraction, pointer depth, inner bevel, micro edge glints, active pill and app icons as siblings so each layer has exact geometry  -->
                 <Grid
                   x:Name="PreviewCapsule"
                   Height="44"
                   HorizontalAlignment="Center"
-                  VerticalAlignment="Center">
+                  VerticalAlignment="Center"
+                  Background="Transparent"
+                  PointerMoved="OnPreviewCapsulePointerMoved"
+                  PointerExited="OnPreviewCapsulePointerExited"
+                  PointerCanceled="OnPreviewCapsulePointerExited"
+                  PointerCaptureLost="OnPreviewCapsulePointerExited"
+                  SizeChanged="OnPreviewCapsuleSizeChanged">
+                  <!--  Subtle vibrance layer behind the acrylic capsule  -->
+                  <Border
+                    x:Name="PreviewCapsuleVibrance"
+                    Background="Transparent"
+                    CornerRadius="22"
+                    IsHitTestVisible="False" />
                   <Border
                     x:Name="PreviewCapsuleOuter"
                     Background="Transparent"
                     BorderThickness="0"
-                    CornerRadius="22" />
+                    CornerRadius="22"
+                    IsHitTestVisible="False" />
                   <!--  Internal convex lens gradient nested 1.8 px inside the outer rim  -->
                   <Border
                     x:Name="PreviewCapsuleLens"
+                    Margin="1.8"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    CornerRadius="20.2"
+                    IsHitTestVisible="False" />
+                  <!--  Peripheral refraction bands on the curved left and right edges  -->
+                  <Border
+                    x:Name="PreviewCapsuleRefractionLeft"
+                    Margin="1.8"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    CornerRadius="20.2"
+                    IsHitTestVisible="False" />
+                  <Border
+                    x:Name="PreviewCapsuleRefractionRight"
+                    Margin="1.8"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    CornerRadius="20.2"
+                    IsHitTestVisible="False" />
+                  <!--  Pointer-driven inner depth glow with vertical attenuation  -->
+                  <Border
+                    x:Name="PreviewCapsuleDepth"
                     Margin="1.8"
                     Background="Transparent"
                     BorderThickness="0"
@@ -189,6 +225,37 @@
                     BorderThickness="0"
                     CornerRadius="20.2"
                     IsHitTestVisible="False" />
+                  <!--  Micro edge glints on the upper-left and lower-right arcs  -->
+                  <Border
+                    x:Name="PreviewCapsuleGlintUpperLeft"
+                    Width="18"
+                    Height="1.8"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Top"
+                    Background="Transparent"
+                    CornerRadius="0.9"
+                    IsHitTestVisible="False"
+                    RenderTransformOrigin="0.5,0.5"
+                    Visibility="Collapsed">
+                    <Border.RenderTransform>
+                      <RotateTransform Angle="-45" />
+                    </Border.RenderTransform>
+                  </Border>
+                  <Border
+                    x:Name="PreviewCapsuleGlintLowerRight"
+                    Width="18"
+                    Height="1.8"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Top"
+                    Background="Transparent"
+                    CornerRadius="0.9"
+                    IsHitTestVisible="False"
+                    RenderTransformOrigin="0.5,0.5"
+                    Visibility="Collapsed">
+                    <Border.RenderTransform>
+                      <RotateTransform Angle="-45" />
+                    </Border.RenderTransform>
+                  </Border>
                   <!--  Inner crystal pill highlighting the active icon  -->
                   <Border
                     x:Name="PreviewActivePill"
@@ -208,6 +275,36 @@
                       BorderThickness="0"
                       CornerRadius="17.85"
                       IsHitTestVisible="False" />
+                  </Border>
+                  <Border
+                    x:Name="PreviewPillGlintUpperLeft"
+                    Width="9"
+                    Height="1.25"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Top"
+                    Background="Transparent"
+                    CornerRadius="0.625"
+                    IsHitTestVisible="False"
+                    RenderTransformOrigin="0.5,0.5"
+                    Visibility="Collapsed">
+                    <Border.RenderTransform>
+                      <RotateTransform Angle="-45" />
+                    </Border.RenderTransform>
+                  </Border>
+                  <Border
+                    x:Name="PreviewPillGlintLowerRight"
+                    Width="9"
+                    Height="1.25"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Top"
+                    Background="Transparent"
+                    CornerRadius="0.625"
+                    IsHitTestVisible="False"
+                    RenderTransformOrigin="0.5,0.5"
+                    Visibility="Collapsed">
+                    <Border.RenderTransform>
+                      <RotateTransform Angle="-45" />
+                    </Border.RenderTransform>
                   </Border>
                   <StackPanel
                       Margin="14,0"
@@ -289,6 +386,7 @@
                   Margin="0,0,10,0"
                   HorizontalAlignment="Right"
                   VerticalAlignment="Center"
+                  SizeChanged="OnPreviewTraySizeChanged"
                   Visibility="Collapsed">
                   <Border
                     x:Name="PreviewTrayOuter"
@@ -302,6 +400,21 @@
                     BorderThickness="0"
                     CornerRadius="20.2"
                     IsHitTestVisible="False" />
+                  <!--  Peripheral refraction bands on the tray capsule edges  -->
+                  <Border
+                    x:Name="PreviewTrayRefractionLeft"
+                    Margin="1.8"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    CornerRadius="20.2"
+                    IsHitTestVisible="False" />
+                  <Border
+                    x:Name="PreviewTrayRefractionRight"
+                    Margin="1.8"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    CornerRadius="20.2"
+                    IsHitTestVisible="False" />
                   <Border
                     x:Name="PreviewTrayBevel"
                     Margin="1.8"
@@ -309,6 +422,37 @@
                     BorderThickness="0"
                     CornerRadius="20.2"
                     IsHitTestVisible="False" />
+                  <!--  Micro edge glints on the tray capsule arcs  -->
+                  <Border
+                    x:Name="PreviewTrayGlintUpperLeft"
+                    Width="14"
+                    Height="1.8"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Top"
+                    Background="Transparent"
+                    CornerRadius="0.9"
+                    IsHitTestVisible="False"
+                    RenderTransformOrigin="0.5,0.5"
+                    Visibility="Collapsed">
+                    <Border.RenderTransform>
+                      <RotateTransform Angle="-45" />
+                    </Border.RenderTransform>
+                  </Border>
+                  <Border
+                    x:Name="PreviewTrayGlintLowerRight"
+                    Width="14"
+                    Height="1.8"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Top"
+                    Background="Transparent"
+                    CornerRadius="0.9"
+                    IsHitTestVisible="False"
+                    RenderTransformOrigin="0.5,0.5"
+                    Visibility="Collapsed">
+                    <Border.RenderTransform>
+                      <RotateTransform Angle="-45" />
+                    </Border.RenderTransform>
+                  </Border>
                   <StackPanel
                     Orientation="Horizontal"
                     Margin="12,0"

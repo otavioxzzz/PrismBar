@@ -56,6 +56,12 @@ inline constexpr UINT kLiquidGlassAnimationTimerMs = 8u;
 ///    `PillAnim start -> end (frames=N)`.
 ///  - Secondary floating tray capsule wrapping the system tray/clock markers
 ///    with the same material, rim and convex lens when enabled.
+///  - Liquid Glass 2.0: guarded vibrance SpriteVisual behind the capsule,
+///    8 px peripheral refraction bands on capsule and tray, micro edge glints
+///    on the upper-left/lower-right arcs of capsule, tray and active pill,
+///    pointer-driven inner depth glow with smooth vertical attenuation,
+///    contact elevation/ThemeShadow on TaskListButton and
+///    ExperienceToggleButton, and softened RunningIndicator ticks.
 ///  - Native artifact cleanup: the native square hover/selection backgrounds
 ///    of TaskListButton and ExperienceToggleButton elements are neutralized,
 ///    including internal Border/Rectangle/Grid plates found by a deep visual
@@ -167,6 +173,11 @@ private:
         winrt::event_token exitedToken{};
     };
 
+    struct ButtonIntegration {
+        winrt::weak_ref<winrt::Windows::UI::Xaml::UIElement> button{};
+        winrt::Windows::Foundation::Numerics::float3 savedTranslation{0.0f, 0.0f, 0.0f};
+    };
+
     /// Builds the AcrylicBrush glass material for a Liquid Glass variant.
     [[nodiscard]] static winrt::Windows::UI::Xaml::Media::AcrylicBrush MakeMaterialBrush(
         FillMode mode,
@@ -212,6 +223,14 @@ private:
     void update_composition_shadow(const CapsuleLayout& layout) noexcept;
     void remove_composition_shadow() noexcept;
 
+    /// Guarded vibrance/saturation sibling SpriteVisual behind the capsule,
+    /// clipped to the capsule rounded geometry with a diagonal recipe gradient.
+    /// Any failure removes the layer and falls back to the plain AcrylicBrush.
+    bool ensure_vibrance_layer(winrt::Windows::UI::Xaml::Shapes::Shape const& shape) noexcept;
+    void update_vibrance_layer(const CapsuleLayout& layout) noexcept;
+    void update_vibrance_colors() noexcept;
+    void remove_vibrance_layer() noexcept;
+
     /// Pointer tracking on the TaskbarFrame (RAII event_revoker) and smooth
     /// focus point interpolation.
     bool ensure_pointer_hooks(winrt::Windows::UI::Xaml::FrameworkElement const& taskbarFrame) noexcept;
@@ -232,6 +251,9 @@ private:
     void neutralize_hover_background(winrt::Windows::UI::Xaml::UIElement const& element) noexcept;
     void neutralize_button_focus_visuals(
         winrt::Windows::UI::Xaml::FrameworkElement const& button) noexcept;
+    void integrate_button(winrt::Windows::UI::Xaml::UIElement const& button) noexcept;
+    void restore_button_integration() noexcept;
+    void soften_running_indicator(winrt::Windows::UI::Xaml::UIElement const& element) noexcept;
     void neutralize_background_plate(
         winrt::Windows::UI::Xaml::UIElement const& element,
         bool hide_with_opacity) noexcept;
@@ -276,17 +298,34 @@ private:
     std::vector<GlassShape> shapes_;
     std::vector<PropertyOverride> propertyOverrides_;
     std::vector<HoverAttachment> hoverAttachments_;
+    std::vector<ButtonIntegration> buttonIntegrations_;
 
     winrt::Windows::UI::Xaml::Shapes::Rectangle lens_{nullptr};
     winrt::Windows::UI::Xaml::Shapes::Rectangle pointer_{nullptr};
+    winrt::Windows::UI::Xaml::Shapes::Rectangle depthGlow_{nullptr};
+    winrt::Windows::UI::Xaml::Shapes::Rectangle refractionLeft_{nullptr};
+    winrt::Windows::UI::Xaml::Shapes::Rectangle refractionRight_{nullptr};
+    winrt::Windows::UI::Xaml::Shapes::Rectangle capsuleGlintUpperLeft_{nullptr};
+    winrt::Windows::UI::Xaml::Shapes::Rectangle capsuleGlintLowerRight_{nullptr};
     winrt::Windows::UI::Xaml::Shapes::Rectangle pill_{nullptr};
     winrt::Windows::UI::Xaml::Shapes::Rectangle pillHighlight_{nullptr};
+    winrt::Windows::UI::Xaml::Shapes::Rectangle pillGlintUpperLeft_{nullptr};
+    winrt::Windows::UI::Xaml::Shapes::Rectangle pillGlintLowerRight_{nullptr};
     winrt::Windows::UI::Xaml::Shapes::Rectangle hoverHighlight_{nullptr};
     winrt::Windows::UI::Xaml::Shapes::Rectangle trayOuter_{nullptr};
     winrt::Windows::UI::Xaml::Shapes::Rectangle trayBevel_{nullptr};
     winrt::Windows::UI::Xaml::Shapes::Rectangle trayLens_{nullptr};
+    winrt::Windows::UI::Xaml::Shapes::Rectangle trayRefractionLeft_{nullptr};
+    winrt::Windows::UI::Xaml::Shapes::Rectangle trayRefractionRight_{nullptr};
+    winrt::Windows::UI::Xaml::Shapes::Rectangle trayGlintUpperLeft_{nullptr};
+    winrt::Windows::UI::Xaml::Shapes::Rectangle trayGlintLowerRight_{nullptr};
 
     winrt::Windows::UI::Xaml::Media::LinearGradientBrush pointerBrush_{nullptr};
+    winrt::Windows::UI::Xaml::Media::LinearGradientBrush depthBrush_{nullptr};
+    winrt::Windows::UI::Xaml::Media::LinearGradientBrush refractionLeftBrush_{nullptr};
+    winrt::Windows::UI::Xaml::Media::LinearGradientBrush refractionRightBrush_{nullptr};
+    winrt::Windows::UI::Xaml::Media::LinearGradientBrush trayRefractionLeftBrush_{nullptr};
+    winrt::Windows::UI::Xaml::Media::LinearGradientBrush trayRefractionRightBrush_{nullptr};
 
     winrt::weak_ref<winrt::Windows::UI::Xaml::Controls::Panel> overlayParent_{};
     bool overlaysInCanvas_{false};
@@ -305,6 +344,15 @@ private:
     winrt::Windows::UI::Composition::ContainerVisual shadowParent_{nullptr};
     winrt::weak_ref<winrt::Windows::UI::Xaml::Shapes::Shape> shadowAnchor_{};
     bool compositionShadowActive_{false};
+
+    winrt::Windows::UI::Composition::SpriteVisual vibranceVisual_{nullptr};
+    winrt::Windows::UI::Composition::CompositionLinearGradientBrush vibranceBrush_{nullptr};
+    winrt::Windows::UI::Composition::CompositionRoundedRectangleGeometry vibranceGeometry_{nullptr};
+    winrt::Windows::UI::Composition::CompositionGeometricClip vibranceClip_{nullptr};
+    winrt::Windows::UI::Composition::ContainerVisual vibranceParent_{nullptr};
+    winrt::weak_ref<winrt::Windows::UI::Xaml::Shapes::Shape> vibranceAnchor_{};
+    bool vibranceActive_{false};
+    bool vibranceFallbackLogged_{false};
 
     FillMode mode_{FillMode::Default};
     double sliderOpacity_{0.0};
@@ -335,9 +383,12 @@ private:
     bool trayWasUsable_{false};
     bool animating_{false};
 
-    // Pointer specular reflection state (normalized focus 0..1 inside capsule).
+    // Pointer specular reflection and depth glow state (normalized focus 0..1
+    // inside the capsule, horizontal and vertical).
     double pointerFocus_{0.5};
     double pointerTargetFocus_{0.5};
+    double pointerY_{0.5};
+    double pointerTargetY_{0.5};
     double pointerOpacity_{0.0};
     double pointerTargetOpacity_{0.0};
     bool pointerActive_{false};

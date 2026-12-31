@@ -86,6 +86,8 @@ inline constexpr float kLiquidGlassShadowBlurRadius = 24.0f;
 inline constexpr float kLiquidGlassShadowOffsetY = 4.0f;
 inline constexpr float kLiquidGlassShadowOpacity = 0.30f;
 inline constexpr std::uint8_t kLiquidGlassPointerHighlightPeakAlpha = 0x66u;
+inline constexpr std::uint8_t kLiquidGlassDepthGlowPeakAlpha = 0x28u;
+inline constexpr double kLiquidGlassDepthGlowHalfWidth = 0.34;
 inline constexpr std::uint8_t kAcrylicStrokeAlpha = 0x24u;
 inline constexpr std::uint32_t kAcrylicStrokeOnLightTintArgb =
     static_cast<std::uint32_t>(kAcrylicStrokeAlpha) << 24; // Black over light tints.
@@ -307,6 +309,123 @@ inline constexpr std::uint32_t kLiquidGlassPillHighlightStops[kLiquidGlassPillHi
     0x00FFFFFFu,
     0x00FFFFFFu,
 };
+
+/// Liquid Glass 2.0 refracts the backdrop through the curved outer edges: an
+/// 8 px peripheral lens band on the left and right of the capsule and tray
+/// capsule, with a luminous compression peak right at the rim that fades to
+/// transparent inside the glass. Every stop is scaled by specular intensity.
+inline constexpr std::size_t kLiquidGlassRefractionStopCount = 3;
+inline constexpr double kLiquidGlassRefractionStopPositions[kLiquidGlassRefractionStopCount] = {
+    0.0, 0.4, 1.0}; // 0 = outer rim, 1 = inner edge of the 8 px band.
+inline constexpr std::uint32_t kLiquidGlassRefractionLeftLightStops[kLiquidGlassRefractionStopCount] = {
+    0x3AFFFFFFu,
+    0x16FFFFFFu,
+    0x00FFFFFFu,
+};
+inline constexpr std::uint32_t kLiquidGlassRefractionLeftDarkStops[kLiquidGlassRefractionStopCount] = {
+    0x30FFFFFFu,
+    0x14FFFFFFu,
+    0x00FFFFFFu,
+};
+inline constexpr std::uint32_t kLiquidGlassRefractionRightLightStops[kLiquidGlassRefractionStopCount] = {
+    0x2AFFFFFFu,
+    0x0EFFFFFFu,
+    0x00FFFFFFu,
+};
+inline constexpr std::uint32_t kLiquidGlassRefractionRightDarkStops[kLiquidGlassRefractionStopCount] = {
+    0x24FFFFFFu,
+    0x0CFFFFFFu,
+    0x00FFFFFFu,
+};
+inline constexpr std::uint8_t kLiquidGlassRefractionLeftLightPeakAlpha = 0x3Au;
+inline constexpr std::uint8_t kLiquidGlassRefractionRightLightPeakAlpha = 0x2Au;
+
+inline constexpr std::uint32_t LiquidGlassRefractionArgb(FillMode mode,
+                                                        bool right,
+                                                        std::size_t index,
+                                                        double intensity = 1.0) noexcept {
+    if (!IsLiquidGlassMode(mode) || index >= kLiquidGlassRefractionStopCount) {
+        return 0u;
+    }
+    const bool dark = mode == FillMode::LiquidGlassDark;
+    const std::uint32_t* stops = right
+        ? (dark ? kLiquidGlassRefractionRightDarkStops : kLiquidGlassRefractionRightLightStops)
+        : (dark ? kLiquidGlassRefractionLeftDarkStops : kLiquidGlassRefractionLeftLightStops);
+    return ScaleArgbIntensity(stops[index], intensity);
+}
+
+/// High-definition micro edge glints: bright upper-left arc glint and softer
+/// lower-right counter glint, fading transparent at both ends. Scaled by
+/// specular intensity.
+inline constexpr std::size_t kLiquidGlassGlintStopCount = 3;
+inline constexpr double kLiquidGlassGlintStopOffsets[kLiquidGlassGlintStopCount] = {0.0, 0.5, 1.0};
+inline constexpr std::uint32_t kLiquidGlassGlintUpperLeftStops[kLiquidGlassGlintStopCount] = {
+    0x00FFFFFFu,
+    0xE6FFFFFFu,
+    0x00FFFFFFu,
+};
+inline constexpr std::uint32_t kLiquidGlassGlintLowerRightStops[kLiquidGlassGlintStopCount] = {
+    0x00FFFFFFu,
+    0xA8FFFFFFu,
+    0x00FFFFFFu,
+};
+inline constexpr std::uint8_t kLiquidGlassGlintUpperLeftPeakAlpha = 0xE6u;
+inline constexpr std::uint8_t kLiquidGlassGlintLowerRightPeakAlpha = 0xA8u;
+
+inline constexpr std::uint32_t LiquidGlassGlintArgb(bool upperLeft,
+                                                    std::size_t index,
+                                                    double intensity = 1.0) noexcept {
+    if (index >= kLiquidGlassGlintStopCount) {
+        return 0u;
+    }
+    const std::uint32_t stop = upperLeft ? kLiquidGlassGlintUpperLeftStops[index]
+                                         : kLiquidGlassGlintLowerRightStops[index];
+    return ScaleArgbIntensity(stop, intensity);
+}
+
+/// Vibrant composition layer placed behind the glass capsule: a diagonal
+/// magenta/cyan/violet gradient that lifts perceived saturation without
+/// replacing the AcrylicBrush. Alpha is subtle and variant specific.
+inline constexpr std::size_t kLiquidGlassVibranceStopCount = 3;
+inline constexpr double kLiquidGlassVibranceStopOffsets[kLiquidGlassVibranceStopCount] = {0.0, 0.5, 1.0};
+inline constexpr std::uint32_t kLiquidGlassVibranceLightStops[kLiquidGlassVibranceStopCount] = {
+    0x24FF8AD8u,
+    0x145FC8FFu,
+    0x1C7C6CFFu,
+};
+inline constexpr std::uint32_t kLiquidGlassVibranceDarkStops[kLiquidGlassVibranceStopCount] = {
+    0x2CFF6BCBu,
+    0x1C50C8FFu,
+    0x247C5CFFu,
+};
+inline constexpr std::uint32_t kLiquidGlassVibranceLightLeadArgb = 0x24FF8AD8u;
+
+inline constexpr std::uint32_t LiquidGlassVibranceArgb(FillMode mode,
+                                                       std::size_t index,
+                                                       double intensity = 1.0) noexcept {
+    if (!IsLiquidGlassMode(mode) || index >= kLiquidGlassVibranceStopCount) {
+        return 0u;
+    }
+    const std::uint32_t* stops = mode == FillMode::LiquidGlassDark
+        ? kLiquidGlassVibranceDarkStops
+        : kLiquidGlassVibranceLightStops;
+    return ScaleArgbIntensity(stops[index], intensity);
+}
+
+/// Smooth vertical attenuation for the pointer-driven inner depth glow: a
+/// pointer near the vertical center of the capsule produces the fullest inner
+/// volume, while travel toward the top/bottom edges softly damps the glow.
+inline constexpr double DepthGlowVerticalAttenuation(double normalizedY) noexcept {
+    double y = normalizedY;
+    if (!(y > 0.0)) {
+        y = 0.0;
+    } else if (y > 1.0) {
+        y = 1.0;
+    }
+    const double centered = (y * 2.0) - 1.0;
+    const double absolute = centered < 0.0 ? -centered : centered;
+    return 1.0 - (0.45 * absolute);
+}
 
 inline constexpr std::uint32_t LiquidGlassHoverFillArgb(FillMode mode) noexcept {
     if (mode == FillMode::LiquidGlassLight) {

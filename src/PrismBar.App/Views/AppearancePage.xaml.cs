@@ -1,11 +1,15 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Numerics;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using PrismBar.App.ViewModels;
 using PrismBar.Contracts;
+using Windows.Foundation;
 using Windows.UI;
 
 namespace PrismBar.App.Views;
@@ -22,13 +26,32 @@ public sealed partial class AppearancePage : Page
 
     private static readonly Color TransparentColor = ColorHex.FromArgb(0, 0, 0, 0);
 
+    private const double PreviewCapsuleFallbackWidth = 344.0;
+    private const double PreviewTrayFallbackWidth = 186.0;
+    private const double PreviewPillLeft = 11.0;
+    private const double PreviewPillTop = 3.0;
+    private const double PreviewPillWidth = 46.0;
+    private const double PreviewPillHeight = 38.0;
+
     private MainViewModel? _subscribedViewModel;
+    private DispatcherQueueTimer? _pointerTimer;
+    private long _lastPointerTick;
+    private double _pointerFocus = 0.5;
+    private double _pointerTargetFocus = 0.5;
+    private double _pointerY = 0.5;
+    private double _pointerTargetY = 0.5;
+    private double _pointerOpacity;
+    private double _pointerTargetOpacity;
 
     public AppearancePage()
     {
         InitializeComponent();
         NavigationCacheMode = NavigationCacheMode.Required;
         Unloaded += OnPageUnloaded;
+        _pointerTimer = DispatcherQueue.CreateTimer();
+        _pointerTimer.Interval = TimeSpan.FromMilliseconds(16);
+        _pointerTimer.IsRepeating = true;
+        _pointerTimer.Tick += OnPointerTimerTick;
     }
 
     public MainViewModel ViewModel { get; private set; } = null!;
@@ -48,9 +71,14 @@ public sealed partial class AppearancePage : Page
     {
         base.OnNavigatedFrom(e);
         DetachViewModel();
+        StopPointerTimer();
     }
 
-    private void OnPageUnloaded(object sender, RoutedEventArgs e) => DetachViewModel();
+    private void OnPageUnloaded(object sender, RoutedEventArgs e)
+    {
+        DetachViewModel();
+        StopPointerTimer();
+    }
 
     private void AttachViewModel(MainViewModel viewModel)
     {
@@ -110,6 +138,17 @@ public sealed partial class AppearancePage : Page
             PreviewTaskbarBar.Background = new SolidColorBrush(TransparentColor);
             PreviewTaskbarBar.BorderBrush = new SolidColorBrush(TransparentColor);
 
+            var capsuleWidth = PreviewCapsule.ActualWidth > 0.0
+                ? PreviewCapsule.ActualWidth
+                : PreviewCapsuleFallbackWidth;
+            var trayWidth = PreviewTrayCapsule.ActualWidth > 0.0
+                ? PreviewTrayCapsule.ActualWidth
+                : PreviewTrayFallbackWidth;
+
+            // Vibrance composition layer behind the acrylic capsule.
+            PreviewCapsuleVibrance.Background = LiquidGlassPreview.CreateVibranceBrush(mode, intensity);
+            PreviewCapsuleVibrance.CornerRadius = new CornerRadius(LiquidGlassCapsuleRadius);
+
             PreviewCapsuleOuter.Background = LiquidGlassPreview.CreateFillBrush(mode, opacity);
             PreviewCapsuleOuter.BorderBrush = LiquidGlassPreview.CreateSpecularBrush(mode, intensity);
             PreviewCapsuleOuter.BorderThickness = new Thickness(LiquidGlassPreview.SpecularStrokeThickness);
@@ -120,10 +159,52 @@ public sealed partial class AppearancePage : Page
             PreviewCapsuleLens.Margin = new Thickness(LiquidGlassPreview.InnerBevelInset);
             PreviewCapsuleLens.CornerRadius = new CornerRadius(LiquidGlassCapsuleRadius - LiquidGlassPreview.InnerBevelInset);
 
-            // Pointer specular reflection: centered preview glow scaled by intensity.
-            PreviewCapsulePointer.Background = LiquidGlassPreview.CreatePointerHighlightBrush(0.5, intensity, 1.0);
-            PreviewCapsulePointer.Margin = new Thickness(LiquidGlassPreview.InnerBevelInset);
-            PreviewCapsulePointer.CornerRadius = new CornerRadius(LiquidGlassCapsuleRadius - LiquidGlassPreview.InnerBevelInset);
+            // Peripheral refraction bands: luminous compression in the first 8 px.
+            var refractionMargin = new Thickness(LiquidGlassPreview.InnerBevelInset);
+            var refractionRadius = new CornerRadius(LiquidGlassCapsuleRadius - LiquidGlassPreview.InnerBevelInset);
+            PreviewCapsuleRefractionLeft.Margin = refractionMargin;
+            PreviewCapsuleRefractionRight.Margin = refractionMargin;
+            PreviewTrayRefractionLeft.Margin = refractionMargin;
+            PreviewTrayRefractionRight.Margin = refractionMargin;
+            PreviewCapsuleRefractionLeft.CornerRadius = refractionRadius;
+            PreviewCapsuleRefractionRight.CornerRadius = refractionRadius;
+            PreviewTrayRefractionLeft.CornerRadius = refractionRadius;
+            PreviewTrayRefractionRight.CornerRadius = refractionRadius;
+            PreviewCapsuleRefractionLeft.Background = LiquidGlassPreview.CreateRefractionBrush(
+                mode, rightEdge: false, intensity, capsuleWidth);
+            PreviewCapsuleRefractionRight.Background = LiquidGlassPreview.CreateRefractionBrush(
+                mode, rightEdge: true, intensity, capsuleWidth);
+            PreviewTrayRefractionLeft.Background = LiquidGlassPreview.CreateRefractionBrush(
+                mode, rightEdge: false, intensity, trayWidth);
+            PreviewTrayRefractionRight.Background = LiquidGlassPreview.CreateRefractionBrush(
+                mode, rightEdge: true, intensity, trayWidth);
+
+            // High-definition micro edge glints on the capsule arcs.
+            PreviewCapsuleGlintUpperLeft.Background = LiquidGlassPreview.CreateGlintBrush(true, intensity);
+            PreviewCapsuleGlintLowerRight.Background = LiquidGlassPreview.CreateGlintBrush(false, intensity);
+            PreviewCapsuleGlintUpperLeft.Margin = LiquidGlassPreview.ComputeGlintMargin(
+                capsuleWidth,
+                PreviewCapsule.Height,
+                LiquidGlassCapsuleRadius,
+                LiquidGlassPreview.CapsuleGlintLength,
+                LiquidGlassPreview.GlintThickness,
+                lowerRight: false);
+            PreviewCapsuleGlintLowerRight.Margin = LiquidGlassPreview.ComputeGlintMargin(
+                capsuleWidth,
+                PreviewCapsule.Height,
+                LiquidGlassCapsuleRadius,
+                LiquidGlassPreview.CapsuleGlintLength,
+                LiquidGlassPreview.GlintThickness,
+                lowerRight: true);
+            PreviewCapsuleGlintUpperLeft.Visibility = Visibility.Visible;
+            PreviewCapsuleGlintLowerRight.Visibility = Visibility.Visible;
+
+            // Pointer-driven inner depth and specular reflection.
+            PreviewCapsulePointer.Margin = refractionMargin;
+            PreviewCapsulePointer.CornerRadius = refractionRadius;
+            PreviewCapsuleDepth.Margin = refractionMargin;
+            PreviewCapsuleDepth.CornerRadius = refractionRadius;
+            UpdatePointerVisuals(mode, intensity);
 
             // Inner bevel: Width/Height - 3.6, Margin +1.8 px, radius (Height - 3.6) / 2.
             PreviewCapsuleBevel.Background = LiquidGlassPreview.CreateInnerBevelFillBrush();
@@ -141,6 +222,35 @@ public sealed partial class AppearancePage : Page
             PreviewActivePillGlow.CornerRadius = new CornerRadius(
                 Math.Max(0.0, (PreviewActivePill.Height / 2.0) - LiquidGlassPreview.PillHighlightInset));
             PreviewActivePill.Visibility = Visibility.Visible;
+
+            var pillUpperLeft = LiquidGlassPreview.ComputeGlintMargin(
+                PreviewPillWidth,
+                PreviewPillHeight,
+                PreviewPillHeight / 2.0,
+                LiquidGlassPreview.PillGlintLength,
+                LiquidGlassPreview.PillGlintThickness,
+                lowerRight: false);
+            var pillLowerRight = LiquidGlassPreview.ComputeGlintMargin(
+                PreviewPillWidth,
+                PreviewPillHeight,
+                PreviewPillHeight / 2.0,
+                LiquidGlassPreview.PillGlintLength,
+                LiquidGlassPreview.PillGlintThickness,
+                lowerRight: true);
+            PreviewPillGlintUpperLeft.Background = LiquidGlassPreview.CreateGlintBrush(true, intensity);
+            PreviewPillGlintLowerRight.Background = LiquidGlassPreview.CreateGlintBrush(false, intensity);
+            PreviewPillGlintUpperLeft.Margin = new Thickness(
+                pillUpperLeft.Left + PreviewPillLeft,
+                pillUpperLeft.Top + PreviewPillTop,
+                0.0,
+                0.0);
+            PreviewPillGlintLowerRight.Margin = new Thickness(
+                pillLowerRight.Left + PreviewPillLeft,
+                pillLowerRight.Top + PreviewPillTop,
+                0.0,
+                0.0);
+            PreviewPillGlintUpperLeft.Visibility = Visibility.Visible;
+            PreviewPillGlintLowerRight.Visibility = Visibility.Visible;
 
             PreviewCapsuleOuter.Shadow = new ThemeShadow();
             PreviewCapsuleOuter.Translation = new Vector3(0.0f, 0.0f, (float)LiquidGlassPreview.ElevationZ);
@@ -161,12 +271,53 @@ public sealed partial class AppearancePage : Page
             PreviewTrayBevel.BorderThickness = new Thickness(LiquidGlassPreview.InnerBevelStrokeThickness);
             PreviewTrayBevel.Margin = new Thickness(LiquidGlassPreview.InnerBevelInset);
             PreviewTrayBevel.CornerRadius = new CornerRadius(LiquidGlassCapsuleRadius - LiquidGlassPreview.InnerBevelInset);
+
+            PreviewTrayGlintUpperLeft.Background = LiquidGlassPreview.CreateGlintBrush(true, intensity);
+            PreviewTrayGlintLowerRight.Background = LiquidGlassPreview.CreateGlintBrush(false, intensity);
+            PreviewTrayGlintUpperLeft.Margin = LiquidGlassPreview.ComputeGlintMargin(
+                trayWidth,
+                PreviewTrayCapsule.Height,
+                LiquidGlassCapsuleRadius,
+                LiquidGlassPreview.TrayGlintLength,
+                LiquidGlassPreview.GlintThickness,
+                lowerRight: false);
+            PreviewTrayGlintLowerRight.Margin = LiquidGlassPreview.ComputeGlintMargin(
+                trayWidth,
+                PreviewTrayCapsule.Height,
+                LiquidGlassCapsuleRadius,
+                LiquidGlassPreview.TrayGlintLength,
+                LiquidGlassPreview.GlintThickness,
+                lowerRight: true);
+            PreviewTrayGlintUpperLeft.Visibility = Visibility.Visible;
+            PreviewTrayGlintLowerRight.Visibility = Visibility.Visible;
             return;
         }
 
+        StopPointerTimer();
+        _pointerOpacity = 0.0;
+        _pointerTargetOpacity = 0.0;
+        _pointerFocus = 0.5;
+        _pointerTargetFocus = 0.5;
+        _pointerY = 0.5;
+        _pointerTargetY = 0.5;
+
         PreviewTrayCapsule.Visibility = Visibility.Collapsed;
+        PreviewCapsuleVibrance.Background = new SolidColorBrush(TransparentColor);
+        PreviewCapsuleRefractionLeft.Background = new SolidColorBrush(TransparentColor);
+        PreviewCapsuleRefractionRight.Background = new SolidColorBrush(TransparentColor);
+        PreviewTrayRefractionLeft.Background = new SolidColorBrush(TransparentColor);
+        PreviewTrayRefractionRight.Background = new SolidColorBrush(TransparentColor);
         PreviewCapsuleLens.Background = new SolidColorBrush(TransparentColor);
         PreviewCapsulePointer.Background = new SolidColorBrush(TransparentColor);
+        PreviewCapsulePointer.Visibility = Visibility.Collapsed;
+        PreviewCapsuleDepth.Background = new SolidColorBrush(TransparentColor);
+        PreviewCapsuleDepth.Visibility = Visibility.Collapsed;
+        PreviewCapsuleGlintUpperLeft.Visibility = Visibility.Collapsed;
+        PreviewCapsuleGlintLowerRight.Visibility = Visibility.Collapsed;
+        PreviewPillGlintUpperLeft.Visibility = Visibility.Collapsed;
+        PreviewPillGlintLowerRight.Visibility = Visibility.Collapsed;
+        PreviewTrayGlintUpperLeft.Visibility = Visibility.Collapsed;
+        PreviewTrayGlintLowerRight.Visibility = Visibility.Collapsed;
         PreviewCapsuleBevel.Background = new SolidColorBrush(TransparentColor);
         PreviewCapsuleBevel.BorderBrush = new SolidColorBrush(TransparentColor);
         PreviewCapsuleBevel.BorderThickness = new Thickness(0);
@@ -193,6 +344,157 @@ public sealed partial class AppearancePage : Page
         PreviewCapsuleOuter.BorderBrush = new SolidColorBrush(TransparentColor);
         PreviewCapsuleOuter.BorderThickness = new Thickness(0);
         PreviewCapsuleOuter.CornerRadius = new CornerRadius(0);
+    }
+
+    private void OnPreviewCapsuleSizeChanged(object sender, SizeChangedEventArgs e) => UpdatePreview();
+
+    private void OnPreviewTraySizeChanged(object sender, SizeChangedEventArgs e) => UpdatePreview();
+
+    private void OnPreviewCapsulePointerMoved(object sender, PointerRoutedEventArgs e)
+    {
+        if (_subscribedViewModel is null)
+        {
+            return;
+        }
+
+        var mode = _subscribedViewModel.SelectedMode;
+        if (!PrismModeIds.IsLiquidGlass(mode))
+        {
+            return;
+        }
+
+        var width = PreviewCapsule.ActualWidth;
+        var height = PreviewCapsule.ActualHeight;
+        if (width <= 0.0 || height <= 0.0)
+        {
+            return;
+        }
+
+        var point = e.GetCurrentPoint(PreviewCapsule).Position;
+        var x = Math.Clamp(point.X / width, 0.0, 1.0);
+        var y = Math.Clamp(point.Y / height, 0.0, 1.0);
+        var intensity = Math.Clamp(_subscribedViewModel.SpecularIntensity, 0.0, 1.0);
+        _pointerTargetFocus = x;
+        _pointerTargetY = y;
+        _pointerTargetOpacity = intensity > 0.0 ? 1.0 : 0.0;
+        if (_pointerOpacity < 0.01)
+        {
+            _pointerFocus = x;
+            _pointerY = y;
+        }
+
+        StartPointerTimer();
+        UpdatePointerVisuals(mode, intensity);
+    }
+
+    private void OnPreviewCapsulePointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        _pointerTargetOpacity = 0.0;
+        if (_subscribedViewModel is not null && PrismModeIds.IsLiquidGlass(_subscribedViewModel.SelectedMode))
+        {
+            StartPointerTimer();
+        }
+    }
+
+    private void StartPointerTimer()
+    {
+        if (_pointerTimer is null)
+        {
+            return;
+        }
+
+        if (!_pointerTimer.IsRunning)
+        {
+            _lastPointerTick = Stopwatch.GetTimestamp();
+            _pointerTimer.Start();
+        }
+    }
+
+    private void StopPointerTimer()
+    {
+        if (_pointerTimer is not null && _pointerTimer.IsRunning)
+        {
+            _pointerTimer.Stop();
+        }
+    }
+
+    private void OnPointerTimerTick(DispatcherQueueTimer sender, object args)
+    {
+        if (_subscribedViewModel is null)
+        {
+            StopPointerTimer();
+            return;
+        }
+
+        var now = Stopwatch.GetTimestamp();
+        var deltaMs = _lastPointerTick > 0
+            ? Stopwatch.GetElapsedTime(_lastPointerTick, now).TotalMilliseconds
+            : 16.0;
+        _lastPointerTick = now;
+        var mode = _subscribedViewModel.SelectedMode;
+        if (!PrismModeIds.IsLiquidGlass(mode))
+        {
+            StopPointerTimer();
+            return;
+        }
+
+        _pointerFocus = SmoothToward(_pointerFocus, _pointerTargetFocus, deltaMs);
+        _pointerY = SmoothToward(_pointerY, _pointerTargetY, deltaMs);
+        _pointerOpacity = SmoothToward(_pointerOpacity, _pointerTargetOpacity, deltaMs);
+        if (Math.Abs(_pointerFocus - _pointerTargetFocus) < 0.001)
+        {
+            _pointerFocus = _pointerTargetFocus;
+        }
+        if (Math.Abs(_pointerY - _pointerTargetY) < 0.001)
+        {
+            _pointerY = _pointerTargetY;
+        }
+        if (Math.Abs(_pointerOpacity - _pointerTargetOpacity) < 0.004)
+        {
+            _pointerOpacity = _pointerTargetOpacity;
+        }
+
+        UpdatePointerVisuals(mode, Math.Clamp(_subscribedViewModel.SpecularIntensity, 0.0, 1.0));
+        if (_pointerOpacity == _pointerTargetOpacity &&
+            _pointerFocus == _pointerTargetFocus &&
+            _pointerY == _pointerTargetY)
+        {
+            StopPointerTimer();
+        }
+    }
+
+    private static double SmoothToward(double current, double target, double deltaMs)
+    {
+        if (!double.IsFinite(deltaMs) || deltaMs <= 0.0)
+        {
+            return current;
+        }
+
+        var blend = 1.0 - Math.Exp(-deltaMs / LiquidGlassPreview.PointerSmoothingMs);
+        return current + ((target - current) * blend);
+    }
+
+    private void UpdatePointerVisuals(string mode, double intensity)
+    {
+        if (!PrismModeIds.IsLiquidGlass(mode))
+        {
+            PreviewCapsulePointer.Visibility = Visibility.Collapsed;
+            PreviewCapsuleDepth.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var visible = _pointerOpacity > 0.004 && intensity > 0.0;
+        PreviewCapsulePointer.Background = LiquidGlassPreview.CreatePointerHighlightBrush(
+            _pointerFocus,
+            intensity,
+            _pointerOpacity);
+        PreviewCapsulePointer.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        PreviewCapsuleDepth.Background = LiquidGlassPreview.CreateDepthGlowBrush(
+            _pointerFocus,
+            intensity,
+            _pointerOpacity,
+            _pointerY);
+        PreviewCapsuleDepth.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private static Brush CreateTaskbarBrush(string mode, Color tint, double opacity)
