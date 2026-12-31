@@ -275,8 +275,8 @@
             <ItemsRepeater.Layout>
               <UniformGridLayout
                 Orientation="Horizontal"
-                MinItemWidth="150"
-                MinItemHeight="84"
+                MinItemWidth="176"
+                MinItemHeight="112"
                 MinColumnSpacing="8"
                 MinRowSpacing="8"
                 ItemsStretch="Fill" />
@@ -302,8 +302,8 @@
                       <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <Border
-                      Width="46"
-                      Height="34"
+                      Width="42"
+                      Height="32"
                       Margin="0,1,10,0"
                       VerticalAlignment="Top"
                       Background="{x:Bind PreviewBackground}"
@@ -346,14 +346,15 @@
                     </Border>
                     <StackPanel
                       Grid.Column="1"
-                      Spacing="1"
+                      Spacing="2"
                       VerticalAlignment="Center">
                       <TextBlock
                         Text="{x:Bind DisplayName}"
-                        TextWrapping="Wrap"
+                        TextWrapping="WrapWholeWords"
                         Style="{StaticResource BodyStrongTextBlockStyle}" />
                       <TextBlock
                         Text="Clique para aplicar"
+                        TextWrapping="WrapWholeWords"
                         Style="{StaticResource CaptionTextBlockStyle}"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </StackPanel>

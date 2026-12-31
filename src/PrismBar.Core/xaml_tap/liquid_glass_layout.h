@@ -20,6 +20,7 @@ inline constexpr double kLiquidGlassPillMaxStepMs = 50.0;
 inline constexpr double kLiquidGlassPillSpringDampingRatio = 1.0;
 inline constexpr double kLiquidGlassPillSpringNaturalFrequency = 23.0;
 inline constexpr double kLiquidGlassPillSpringSettleEpsilon = 0.5;
+inline constexpr double kLiquidGlassPillMissingGraceMs = 250.0;
 inline constexpr double kLiquidGlassPillStretchPerVelocity = 0.002;
 inline constexpr double kLiquidGlassPointerSmoothingMs = 55.0;
 inline constexpr double kLiquidGlassPi = 3.14159265358979323846;

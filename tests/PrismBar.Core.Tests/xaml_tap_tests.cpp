@@ -585,6 +585,7 @@ TEST_CASE("Liquid Glass active pill spring glides continuously between distant b
     REQUIRE(kLiquidGlassPillSpringDampingRatio == 1.0);
     REQUIRE(kLiquidGlassPillSpringNaturalFrequency == 23.0);
     REQUIRE(kLiquidGlassPillSpringSettleEpsilon == 0.5);
+    REQUIRE(kLiquidGlassPillMissingGraceMs == 250.0);
     REQUIRE(kLiquidGlassPillMotionExpansion == 6.0);
     REQUIRE(kLiquidGlassPillStretchPerVelocity == 0.002);
 

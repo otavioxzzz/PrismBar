@@ -27,11 +27,13 @@ public sealed partial class MainViewModel : ObservableObject
     ];
 
     private readonly CoreClient _core;
+    private readonly StartupRegistrationService _startupRegistration;
     private readonly DispatcherQueue _dispatcher;
     private PrismSettings _currentSettings;
     private bool _syncingColor;
     private bool _syncingOpacity;
     private bool _syncingSpecular;
+    private bool _syncingStartWithWindows;
     private int _engineAbiVersion = CoreClient.SupportedAbiVersion;
 
     public MainViewModel(
@@ -40,10 +42,12 @@ public sealed partial class MainViewModel : ObservableObject
         string? startupNotice,
         EngineStatePayload? initialState = null,
         string? engineError = null,
-        string? settingsPath = null)
+        string? settingsPath = null,
+        StartupRegistrationService? startupRegistration = null)
     {
         _core = core ?? throw new ArgumentNullException(nameof(core));
         ArgumentNullException.ThrowIfNull(initialSettings);
+        _startupRegistration = startupRegistration ?? new StartupRegistrationService();
         _dispatcher = DispatcherQueue.GetForCurrentThread()
             ?? throw new InvalidOperationException("MainViewModel must be created on the UI thread.");
         _currentSettings = initialSettings;
@@ -61,6 +65,7 @@ public sealed partial class MainViewModel : ObservableObject
         TintPresets = CreateTintPresets();
 
         ApplySettingsToForm(initialSettings);
+        LoadStartWithWindowsState();
         _core.EventReceived += OnCoreEvent;
 
         if (initialState is not null)
@@ -130,6 +135,9 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     private bool _followExplorerRestarts = true;
+
+    [ObservableProperty]
+    private bool _startWithWindows;
 
     [ObservableProperty]
     private string _selectedMonitorScope = MonitorScopes.All;
@@ -337,6 +345,63 @@ public sealed partial class MainViewModel : ObservableObject
     partial void OnTrayCapsuleChanged(bool value)
     {
         OnPropertyChanged(nameof(PreviewSummary));
+    }
+
+    partial void OnStartWithWindowsChanged(bool value)
+    {
+        if (_syncingStartWithWindows)
+        {
+            return;
+        }
+
+        try
+        {
+            _startupRegistration.SetEnabled(value);
+            ShowStatus(
+                value
+                    ? "O PrismBar foi adicionado à inicialização do Windows."
+                    : "O PrismBar foi removido da inicialização do Windows.",
+                InfoBarSeverity.Success);
+        }
+        catch (Exception ex)
+        {
+            _syncingStartWithWindows = true;
+            try
+            {
+                StartWithWindows = !value;
+            }
+            finally
+            {
+                _syncingStartWithWindows = false;
+            }
+
+            ShowStatus(
+                $"Não foi possível configurar a inicialização com o Windows: {ex.Message}",
+                InfoBarSeverity.Error);
+        }
+    }
+
+    private void LoadStartWithWindowsState()
+    {
+        bool enabled;
+        try
+        {
+            enabled = _startupRegistration.IsEnabled();
+        }
+        catch (Exception)
+        {
+            enabled = false;
+        }
+
+        _syncingStartWithWindows = true;
+        try
+        {
+            StartWithWindows = enabled;
+        }
+        finally
+        {
+            _syncingStartWithWindows = false;
+        }
     }
 
     partial void OnIsBusyChanged(bool value)

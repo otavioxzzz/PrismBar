@@ -18,6 +18,7 @@ namespace PrismBar.App;
 internal sealed class AppHost : IDisposable
 {
     private readonly SettingsService _settingsService = new();
+    private readonly StartupRegistrationService _startupRegistration = new();
     private readonly CoreClient _core = new();
     private MainWindow? _window;
     private MainViewModel? _viewModel;
@@ -61,7 +62,8 @@ internal sealed class AppHost : IDisposable
             startupNotice,
             initialState,
             engineError,
-            _settingsService.SettingsPath);
+            _settingsService.SettingsPath,
+            _startupRegistration);
         _viewModel.ShutdownRequested += OnShutdownRequested;
         _dispatcher = DispatcherQueue.GetForCurrentThread()
             ?? throw new InvalidOperationException("AppHost must be started on the UI thread.");

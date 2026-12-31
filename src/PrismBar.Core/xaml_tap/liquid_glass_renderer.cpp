@@ -478,6 +478,8 @@ bool LiquidGlassRenderer::refresh_layout(HWND controlWindow,
             pillVisible_ = pillValid;
             pillSpringActive_ = false;
             pillVisualDirty_ = false;
+            pillMissingPending_ = false;
+            pillMissingSinceMs_ = 0.0;
             pillAnimStartLeft_ = pill.left;
             pillAnimFrames_ = 0;
             currentTray_ = tray;
@@ -513,6 +515,8 @@ bool LiquidGlassRenderer::refresh_layout(HWND controlWindow,
             animating_ = false;
             pillSpringActive_ = false;
             pillVisualDirty_ = false;
+            pillMissingPending_ = false;
+            pillMissingSinceMs_ = 0.0;
             currentLayout_ = layout;
             currentPill_ = pill;
             pillSpring_ = MakePillSpringState(pill.left, pill.width);
@@ -549,14 +553,31 @@ bool LiquidGlassRenderer::refresh_layout(HWND controlWindow,
         // Measurement only updates the pill targets here. Margin/Width are
         // written exclusively by tick_animation(), with the single exception
         // of the very first placement below.
+        if (pillValid) {
+            pillMissingPending_ = false;
+            pillMissingSinceMs_ = 0.0;
+        }
         if (!pillValid) {
-            pillSpringActive_ = false;
-            pillSpring_ = PillSpringState{};
-            currentPill_ = PillLayout{};
-            pillVisible_ = false;
-            pillAnimFrames_ = 0;
-            if (pillInitialized_ && previousPillVisible) {
-                pillVisualDirty_ = true;
+            if (pillInitialized_ && pillVisible_) {
+                // Explorer briefly clears the active VisualState during
+                // foreground/minimize transitions. Keep the pill where it is
+                // for a short grace window so it can retarget smoothly instead
+                // of blinking and snapping to the new icon.
+                pillMissingPending_ = true;
+                if (pillMissingSinceMs_ <= 0.0) {
+                    pillMissingSinceMs_ = monotonic_milliseconds();
+                }
+            } else {
+                pillMissingPending_ = false;
+                pillMissingSinceMs_ = 0.0;
+                pillSpringActive_ = false;
+                pillSpring_ = PillSpringState{};
+                currentPill_ = PillLayout{};
+                pillVisible_ = false;
+                pillAnimFrames_ = 0;
+                if (pillInitialized_ && previousPillVisible) {
+                    pillVisualDirty_ = true;
+                }
             }
         } else if (!pillInitialized_) {
             // First placement: show under the active icon immediately (never
@@ -573,6 +594,8 @@ bool LiquidGlassRenderer::refresh_layout(HWND controlWindow,
         } else if (!previousPillVisible) {
             // Reappearing after being hidden: snap to the active icon on the
             // next tick without flying from the stale position.
+            pillMissingPending_ = false;
+            pillMissingSinceMs_ = 0.0;
             pillSpring_ = MakePillSpringState(pill.left, pill.width);
             currentPill_ = pill;
             pillVisible_ = true;
@@ -580,6 +603,8 @@ bool LiquidGlassRenderer::refresh_layout(HWND controlWindow,
             pillAnimFrames_ = 0;
             pillVisualDirty_ = true;
         } else if (pillTargetChanged) {
+            pillMissingPending_ = false;
+            pillMissingSinceMs_ = 0.0;
             // Only update the target. Current position and velocity stay
             // untouched so a third app clicked mid-flight redirects smoothly
             // from the intermediate position without restarting.
@@ -611,11 +636,13 @@ bool LiquidGlassRenderer::refresh_layout(HWND controlWindow,
         }
 
         if (!capsuleNeedsAnimation && !trayAnimationRequested &&
-            !pillSpringActive_ && !pillVisualDirty_ && !pillTargetChanged) {
+            !pillSpringActive_ && !pillVisualDirty_ && !pillTargetChanged &&
+            !pillMissingPending_) {
             return true;
         }
 
-        const bool needsTimer = animating_ || pillSpringActive_ || pillVisualDirty_;
+        const bool needsTimer =
+            animating_ || pillSpringActive_ || pillVisualDirty_ || pillMissingPending_;
         const HWND timerTarget = controlWindow != nullptr ? controlWindow : controlWindow_;
         if (needsTimer && !start_timer(timerTarget)) {
             // Fail safe: if the timer cannot start, snap to the final layout
@@ -623,6 +650,8 @@ bool LiquidGlassRenderer::refresh_layout(HWND controlWindow,
             animating_ = false;
             pillSpringActive_ = false;
             pillVisualDirty_ = false;
+            pillMissingPending_ = false;
+            pillMissingSinceMs_ = 0.0;
             currentLayout_ = layout;
             currentPill_ = pillValid ? pill : PillLayout{};
             pillSpring_ = MakePillSpringState(currentPill_.left, currentPill_.width);
@@ -675,6 +704,22 @@ bool LiquidGlassRenderer::tick_animation() noexcept {
                 apply_layout_to_all(currentLayout_);
                 apply_tray_layout(currentTray_);
                 animating_ = false;
+            } else {
+                running = true;
+            }
+        }
+
+        if (pillMissingPending_) {
+            const double missingMs = nowMs - pillMissingSinceMs_;
+            if (!std::isfinite(missingMs) || missingMs >= kLiquidGlassPillMissingGraceMs) {
+                pillMissingPending_ = false;
+                pillMissingSinceMs_ = 0.0;
+                pillSpringActive_ = false;
+                pillSpring_ = PillSpringState{};
+                currentPill_ = PillLayout{};
+                pillVisible_ = false;
+                pillAnimFrames_ = 0;
+                pillVisualDirty_ = true;
             } else {
                 running = true;
             }
@@ -2124,6 +2169,8 @@ void LiquidGlassRenderer::reset_pill_tracking() noexcept {
     pillVisible_ = false;
     pillSpringActive_ = false;
     pillVisualDirty_ = false;
+    pillMissingPending_ = false;
+    pillMissingSinceMs_ = 0.0;
     pillAnimStartLeft_ = 0.0;
     pillAnimFrames_ = 0;
     currentPill_ = PillLayout{};

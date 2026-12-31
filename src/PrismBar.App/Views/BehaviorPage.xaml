@@ -69,6 +69,20 @@
           Style="{StaticResource BodyStrongTextBlockStyle}" />
 
         <controls:SettingsCard
+          Header="Iniciar com o Windows"
+          Description="Abre o PrismBar automaticamente ao entrar no Windows."
+          CornerRadius="8">
+          <controls:SettingsCard.HeaderIcon>
+            <FontIcon Glyph="&#xE7E8;" />
+          </controls:SettingsCard.HeaderIcon>
+          <ToggleSwitch
+            OnContent=""
+            OffContent=""
+            IsOn="{x:Bind ViewModel.StartWithWindows, Mode=TwoWay}"
+            AutomationProperties.Name="Iniciar com o Windows" />
+        </controls:SettingsCard>
+
+        <controls:SettingsCard
           Header="Aplicar ao iniciar"
           Description="Aplica automaticamente o modo salvo quando o PrismBar é iniciado com o Windows."
           CornerRadius="8">
@@ -134,7 +148,7 @@
 
         <TextBlock
           Margin="2,12,0,0"
-          Text="As alterações de comportamento são aplicadas ao clicar em Aplicar alterações e salvas em %LOCALAPPDATA%\PrismBar\settings.json."
+          Text="Iniciar com o Windows é aplicado imediatamente no registro do usuário. As demais alterações de comportamento são aplicadas ao clicar em Aplicar alterações e salvas em %LOCALAPPDATA%\PrismBar\settings.json."
           TextWrapping="Wrap"
           Style="{StaticResource CaptionTextBlockStyle}"
           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />

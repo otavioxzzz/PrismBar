@@ -309,6 +309,10 @@ private:
     bool pillVisible_{false};
     bool pillSpringActive_{false};
     bool pillVisualDirty_{false};
+    // Short grace window for transient "no active button" measurements while
+    // Explorer updates VisualStates after a foreground/minimize transition.
+    bool pillMissingPending_{false};
+    double pillMissingSinceMs_{0.0};
     double pillAnimStartLeft_{0.0};
     int pillAnimFrames_{0};
     unsigned long long animationStartTick_{0};
